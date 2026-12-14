@@ -55,6 +55,7 @@ class EnsemblePanel(ttk.Frame):
         self._staff_mode = True
         self._note_hits: list[tuple] = []
         self._drag_state: dict | None = None
+        self._suppress_reset = False
 
         bar = ttk.Frame(self, padding=(6, 4))
         bar.pack(fill="x")
