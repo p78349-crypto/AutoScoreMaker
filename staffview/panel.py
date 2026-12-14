@@ -60,11 +60,17 @@ class StaffPanel(ttk.Frame):
         self.canvas.pack(fill="both", expand=True)
 
         self.canvas.bind("<Button-1>", self._click)
+        self.canvas.bind("<B1-Motion>", self._drag)
+        self.canvas.bind("<ButtonRelease-1>", self._release)
         self.canvas.bind(
             "<space>",
             lambda e: self.ctrl._play_original(),
         )
         self._hits: list[tuple] = []  # (x, note)
+        self._drag_note = None
+        self._drag_start = (0.0, 0.0)
+        self._drag_orig = (0, 0.0, 0.0)
+        self._drag_changed = False
         self._ph = None               # 재생선 아이템
         self._ph_job = None
         self._t0 = 0.0                # 재생 시작(곡 시간)
