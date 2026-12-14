@@ -48,6 +48,11 @@ class PianoRollPanel(ttk.Frame):
             bar, text="▶음표", width=7,
             command=lambda: self.ctrl._play_tone(),
         ).pack(side="left")
+        self._track_lbl = ttk.Label(
+            bar, text="", font=("Malgun Gothic", 9, "bold"),
+            foreground="#4F9CF9",
+        )
+        self._track_lbl.pack(side="left", padx=6)
         ttk.Button(
             bar, text="음표 교체", width=9,
             command=self.replace_selected,

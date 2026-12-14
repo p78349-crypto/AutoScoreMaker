@@ -371,6 +371,10 @@ class MainWindow:
         self.roll.set_audio(prj.analysis_wav)
         self.roll.set_notes(prj.notes)
         self.staff.refresh()
+        if not self.ensemble._suppress_reset:
+            tname = Path(prj.source).stem[:22] if prj.source else "Main"
+            self.staff.set_track_name(tname)
+            self.roll.set_track_name(tname)
         self.ensemble.set_single_project(prj)
 
     def _on_edited(self) -> None:

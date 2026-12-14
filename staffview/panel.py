@@ -42,6 +42,11 @@ class StaffPanel(ttk.Frame):
             bar, text="새로고침", width=8,
             command=self.refresh,
         ).pack(side="left", padx=6)
+        self._track_lbl = ttk.Label(
+            bar, text="", font=("Malgun Gothic", 9, "bold"),
+            foreground="#4F9CF9",
+        )
+        self._track_lbl.pack(side="left", padx=6)
         ttk.Label(
             bar, text=HELP, font=("", 8),
             foreground="#666",
@@ -102,6 +107,9 @@ class StaffPanel(ttk.Frame):
             self.ctrl.audio_path, t0, end, pad=0.0
         )
         self._playhead_start(t0, end - t0)
+
+    def set_track_name(self, name: str) -> None:
+        self._track_lbl.configure(text=f"[{name}]" if name and not name.startswith("[") else name)
 
     def _stop(self) -> None:
         player.stop()

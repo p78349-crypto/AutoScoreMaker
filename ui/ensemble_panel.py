@@ -303,6 +303,8 @@ class EnsemblePanel(ttk.Frame):
             self._main._on_done(prj)
         finally:
             self._suppress_reset = False
+        self._main.staff.set_track_name(trk.name)
+        self._main.roll.set_track_name(trk.name)
         self._main.notebook.select(2)
         self._main.status.set(f"{trk.name} → 오선보/피아노롤 로드 완료")
 
