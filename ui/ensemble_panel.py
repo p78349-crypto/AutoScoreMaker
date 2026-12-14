@@ -397,7 +397,9 @@ class EnsemblePanel(ttk.Frame):
 
     def export_mix(self) -> None:
         from pathlib import Path
+        import webbrowser
         import soundfile as sf
+        from export.export_html import export_score_html
         from multitrack.midi_merge import export_multi
 
         active_tracks = [t for t in self._tracks if not t.mute and t.notes]
@@ -406,14 +408,19 @@ class EnsemblePanel(ttk.Frame):
         path = filedialog.asksaveasfilename(
             defaultextension=".mid",
             initialfile="ensemble_mix",
-            filetypes=[("MIDI 파일", "*.mid"), ("WAV 원음 합주", "*.wav")],
+            filetypes=[
+                ("MIDI 파일", "*.mid"),
+                ("웹 악보 (HTML)", "*.html"),
+                ("WAV 원음 합주", "*.wav"),
+            ],
         )
         if not path:
             return
         sp = self._speed()
         if path.lower().endswith(".wav"):
             wavs = [str(Path(t.work_dir) / "analysis.wav") for t in active_tracks]
-            buf, sr = player.mix_audio_files(wavs, 0.0, speed=sp)
+            vols = [float(getattr(t, "_volume", 1.0)) for t in active_tracks]
+            buf, sr = player.mix_audio_files(wavs, 0.0, speed=sp, volumes=vols)
             if len(buf) > 0:
                 sf.write(path, buf, sr, subtype="PCM_16")
         else:
@@ -427,8 +434,16 @@ class EnsemblePanel(ttk.Frame):
                     )
                     for n in t.notes
                 ]
-                scaled.append(Track(name=t.name, kind=t.kind, work_dir=t.work_dir, notes=adj))
-            export_multi(scaled, path, 120.0 * sp)
+                nt = Track(name=t.name, kind=t.kind, work_dir=t.work_dir, notes=adj)
+                nt._timbre = getattr(t, "_timbre", "piano")  # type: ignore[attr-defined]
+                scaled.append(nt)
+            if path.lower().endswith(".html"):
+                export_score_html(
+                    scaled, path, bpm=self._bpm * sp, meter=self.meter_var.get(),
+                )
+                webbrowser.open(Path(path).resolve().as_uri())
+            else:
+                export_multi(scaled, path, self._bpm * sp)
 
     def stop(self) -> None:
         player.stop()
