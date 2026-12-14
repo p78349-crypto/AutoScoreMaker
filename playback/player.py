@@ -57,15 +57,17 @@ def play_melody(notes, t0: float = 0.0) -> float:
 
 
 def play_mix(
-    tracks: list[tuple[str, list]],
+    tracks: list[tuple],
     t0: float = 0.0,
     speed: float = 1.0,
 ) -> float:
-    """여러 트랙 합주 재생. tracks=[(kind, notes)]. speed=2.0이면 2배속."""
+    """여러 트랙 합주 재생. tracks=[(kind, notes)] 또는 [(kind, notes, volume)]."""
     sr = 22050
     sp = max(0.25, min(4.0, float(speed)))
     scaled = []
-    for k, ns in tracks:
+    for item in tracks:
+        k, ns = item[0], item[1]
+        vol = float(item[2]) if len(item) > 2 else 1.0
         adj = []
         for n in ns:
             if n.end > t0:
@@ -74,16 +76,16 @@ def play_mix(
                     midi=n.midi, name=n.name,
                     confidence=n.confidence, lyric=getattr(n, "lyric", ""),
                 ))
-        if adj:
-            scaled.append((k, adj))
+        if adj and vol > 0:
+            scaled.append((k, adj, vol))
     if not scaled:
         return 0.0
     t0_s = t0 / sp
-    t_end = max(n.end for _, ns in scaled for n in ns)
+    t_end = max(n.end for _, ns, _ in scaled for n in ns)
     buf = np.zeros(int(sr * (t_end - t0_s)) + sr // 10)
     gain = 1.0 / max(1, len(scaled)) ** 0.5
-    for kind, ns in scaled:
-        _render_into(buf, ns, t0_s, sr, kind == "drum", gain)
+    for kind, ns, vol in scaled:
+        _render_into(buf, ns, t0_s, sr, kind, gain * vol)
     np.clip(buf, -1.0, 1.0, out=buf)
     _play_array(buf.astype("float32"), sr)
     return t_end - t0_s
@@ -93,15 +95,19 @@ def mix_audio_files(
     wav_paths: list[str],
     t0: float = 0.0,
     speed: float = 1.0,
+    volumes: list[float] | None = None,
 ) -> tuple[np.ndarray, int]:
-    """여러 WAV 파일을 읽어 배속 적용 후 믹싱한 (배열, sr) 반환."""
+    """여러 WAV 파일을 읽어 배속·볼륨 적용 후 믹싱한 (배열, sr) 반환."""
     from scipy.signal import resample_poly
 
     target_sr = 22050
     sp = max(0.25, min(4.0, float(speed)))
     arrays = []
-    for p in wav_paths:
+    for idx, p in enumerate(wav_paths):
         if not p or not Path(p).is_file():
+            continue
+        vol = float(volumes[idx]) if (volumes and idx < len(volumes)) else 1.0
+        if vol <= 0:
             continue
         data, sr = sf.read(p, dtype="float32")
         if data.ndim > 1:
@@ -114,7 +120,7 @@ def mix_audio_files(
         if eff_sr != target_sr and eff_sr > 0:
             g = np.gcd(eff_sr, target_sr)
             data = resample_poly(data, target_sr // g, eff_sr // g).astype("float32")
-        arrays.append(data)
+        arrays.append(data * vol)
     if not arrays:
         return np.zeros(0, dtype="float32"), target_sr
     max_len = max(len(a) for a in arrays)
@@ -130,9 +136,10 @@ def play_audio_mix(
     wav_paths: list[str],
     t0: float = 0.0,
     speed: float = 1.0,
+    volumes: list[float] | None = None,
 ) -> float:
-    """여러 WAV 파일의 원음을 배속 적용해 동시 재생. 길이(초) 반환."""
-    buf, sr = mix_audio_files(wav_paths, t0=t0, speed=speed)
+    """여러 WAV 파일의 원음을 배속·볼륨 적용해 동시 재생. 길이(초) 반환."""
+    buf, sr = mix_audio_files(wav_paths, t0=t0, speed=speed, volumes=volumes)
     if len(buf) == 0:
         return 0.0
     _play_array(buf, sr)
@@ -140,32 +147,43 @@ def play_audio_mix(
 
 
 def _render_into(
-    buf, notes, t0, sr, drum: bool, gain: float
+    buf, notes, t0, sr, kind: str | bool, gain: float
 ) -> None:
     rng = np.random.default_rng(0)
+    timbre = "drum" if kind is True else ("melodic" if kind is False else str(kind).lower())
     for n in notes:
         s = max(0.0, n.start - t0)
         i0 = int(s * sr)
-        if drum:
-            d = 0.04
+        if timbre == "drum":
+            d = 0.06
             t = np.arange(int(sr * d)) / sr
-            env = np.exp(-t * 90.0)
-            sig = 0.5 * gain * rng.standard_normal(
-                len(t)
-            ) * env
+            if n.midi <= 40:
+                sig = 0.65 * gain * np.sin(2 * np.pi * (95.0 * np.exp(-t * 25.0)) * t) * np.exp(-t * 28.0)
+            else:
+                sig = 0.45 * gain * rng.standard_normal(len(t)) * np.exp(-t * 80.0)
         else:
             d = max(0.06, n.end - max(n.start, t0))
             t = np.arange(int(sr * d)) / sr
-            env = np.minimum(
-                1.0,
-                np.minimum(t / 0.01, (d - t) / 0.08),
-            ).clip(0)
             f = 440.0 * 2 ** ((n.midi - 69) / 12)
-            sig = gain * (
-                0.5 * np.sin(2 * np.pi * f * t)
-                + 0.12 * np.sin(2 * np.pi * 2 * f * t)
-            ) * env
-        buf[i0:i0 + len(sig)] += sig
+            if timbre == "piano":
+                env = np.minimum(1.0, t / 0.005) * np.exp(-t * 3.5) * np.minimum(1.0, (d - t) / 0.04).clip(0)
+                wave = 0.55 * np.sin(2 * np.pi * f * t) + 0.22 * np.sin(2 * np.pi * 2 * f * t) + 0.08 * np.sin(2 * np.pi * 3 * f * t)
+            elif timbre == "guitar":
+                env = np.minimum(1.0, t / 0.004) * np.exp(-t * 4.5) * np.minimum(1.0, (d - t) / 0.04).clip(0)
+                wave = 0.45 * np.sin(2 * np.pi * f * t) + 0.28 * np.sin(2 * np.pi * 2 * f * t) + 0.14 * np.sin(2 * np.pi * 3 * f * t)
+            elif timbre == "bass":
+                env = np.minimum(1.0, t / 0.01) * np.minimum(1.0, (d - t) / 0.06).clip(0)
+                wave = 0.70 * np.sin(2 * np.pi * f * t) + 0.18 * np.sin(2 * np.pi * 2 * f * t)
+            elif timbre == "synth":
+                env = np.minimum(1.0, t / 0.015) * np.minimum(1.0, (d - t) / 0.05).clip(0)
+                wave = 0.45 * np.sin(2 * np.pi * f * t) + 0.20 * np.sin(2 * np.pi * 3 * f * t) + 0.12 * np.sin(2 * np.pi * 5 * f * t)
+            else:
+                env = np.minimum(1.0, np.minimum(t / 0.015, (d - t) / 0.08)).clip(0)
+                wave = 0.52 * np.sin(2 * np.pi * f * t) + 0.15 * np.sin(2 * np.pi * 2 * f * t)
+            sig = gain * wave * env
+        end_i = min(len(buf), i0 + len(sig))
+        if end_i > i0:
+            buf[i0:end_i] += sig[: end_i - i0]
 
 
 def stop() -> None:

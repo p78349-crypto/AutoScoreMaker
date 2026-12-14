@@ -32,35 +32,46 @@ class EnsemblePanel(ttk.Frame):
         self._buttons: list[RoundedButton] = []
         self._ph_job = None
         self._t0 = 0.0
+        self._seek_t0 = 0.0
         self._dur = 0.0
         self._wall = 0.0
+        self._bpm = 120.0
         self._px_per_sec = 70.0
         self._staff_mode = True
 
         bar = ttk.Frame(self, padding=(6, 4))
         bar.pack(fill="x")
-        self.btn_play = RoundedButton(bar, text=tr("ens_play"), width=104, height=28, accent=True, command=self.play_all)
+        self.btn_play = RoundedButton(bar, text=tr("ens_play"), width=98, height=28, accent=True, command=self.play_all)
         self.btn_play.pack(side="left", padx=(0, 4))
-        self.btn_audio = RoundedButton(bar, text=tr("ens_audio"), width=104, height=28, accent=True, command=self.play_audio_all)
+        self.btn_audio = RoundedButton(bar, text=tr("ens_audio"), width=98, height=28, accent=True, command=self.play_audio_all)
         self.btn_audio.pack(side="left", padx=(0, 4))
-        self.btn_stop = RoundedButton(bar, text=tr("ens_stop"), width=74, height=28, command=self.stop)
-        self.btn_stop.pack(side="left", padx=(0, 6))
+        self.btn_stop = RoundedButton(bar, text=tr("ens_stop"), width=68, height=28, command=self.stop)
+        self.btn_stop.pack(side="left", padx=(0, 4))
 
         self.speed_var = tk.StringVar(value="1.0x")
         self.speed_combo = ttk.Combobox(
             bar, textvariable=self.speed_var,
             values=["0.5x (1/2)", "0.75x", "1.0x", "1.25x", "1.5x", "2.0x (2/1)"],
-            state="readonly", width=10,
+            state="readonly", width=9,
         )
-        self.speed_combo.pack(side="left", padx=(0, 6))
+        self.speed_combo.pack(side="left", padx=(0, 4))
 
-        self.btn_add = RoundedButton(bar, text=tr("ens_add"), width=98, height=28, command=self.add_track_file)
+        self.meter_var = tk.StringVar(value="4/4")
+        self.meter_combo = ttk.Combobox(
+            bar, textvariable=self.meter_var,
+            values=["4/4", "3/4", "6/8", "2/4"],
+            state="readonly", width=4,
+        )
+        self.meter_combo.bind("<<ComboboxSelected>>", lambda _e: self.redraw())
+        self.meter_combo.pack(side="left", padx=(0, 4))
+
+        self.btn_add = RoundedButton(bar, text=tr("ens_add"), width=90, height=28, command=self.add_track_file)
         self.btn_add.pack(side="left", padx=(0, 4))
-        self.btn_load = RoundedButton(bar, text=tr("ens_load"), width=136, height=28, command=self.open_folder)
+        self.btn_load = RoundedButton(bar, text=tr("ens_load"), width=124, height=28, command=self.open_folder)
         self.btn_load.pack(side="left", padx=(0, 4))
-        self.btn_export = RoundedButton(bar, text=tr("ens_export"), width=102, height=28, command=self.export_mix)
+        self.btn_export = RoundedButton(bar, text=tr("ens_export"), width=94, height=28, command=self.export_mix)
         self.btn_export.pack(side="left", padx=(0, 4))
-        self.btn_mode = RoundedButton(bar, text=tr("ens_mode_roll"), width=104, height=28, command=self.toggle_view_mode)
+        self.btn_mode = RoundedButton(bar, text=tr("ens_mode_roll"), width=96, height=28, command=self.toggle_view_mode)
         self.btn_mode.pack(side="left")
         self._buttons.extend([
             self.btn_play, self.btn_audio, self.btn_stop,
@@ -69,7 +80,7 @@ class EnsemblePanel(ttk.Frame):
 
         body = ttk.Frame(self)
         body.pack(fill="both", expand=True)
-        self.ctrl_frame = ttk.Frame(body, width=215)
+        self.ctrl_frame = ttk.Frame(body, width=250)
         self.ctrl_frame.pack_propagate(False)
         self.ctrl_frame.pack(side="left", fill="y", padx=(4, 4))
         self.canvas = tk.Canvas(body, bg=self._colors["input"], highlightthickness=0)
@@ -79,6 +90,7 @@ class EnsemblePanel(ttk.Frame):
         vsb.pack(side="right", fill="y")
         hsb.pack(side="bottom", fill="x")
         self.canvas.pack(side="left", fill="both", expand=True)
+        self.canvas.bind("<Button-1>", self._on_canvas_click)
         self.redraw()
 
     def apply_theme(self, colors: dict[str, str]) -> None:
@@ -133,6 +145,8 @@ class EnsemblePanel(ttk.Frame):
     def set_single_project(self, project) -> None:
         if not project or not getattr(project, "notes", None):
             return
+        self._bpm = float(getattr(project, "bpm", 120.0) or 120.0)
+        self._seek_t0 = 0.0
         self._tracks = [Track(name="Main / Vocals", kind="melodic", work_dir=project.work_dir, notes=list(project.notes))]
         self._rebuild_controls()
         self.redraw()
@@ -142,9 +156,28 @@ class EnsemblePanel(ttk.Frame):
         if not folder:
             return
         sess = Session(folder)
+        self._bpm = float(getattr(sess, "bpm", 120.0) or 120.0)
+        self._seek_t0 = 0.0
         self._tracks = list(sess.tracks)
         self._rebuild_controls()
         self.redraw()
+
+    def _guess_timbre(self, t: Track) -> str:
+        cur = getattr(t, "_timbre", "")
+        if cur:
+            return cur
+        low = t.name.lower()
+        if t.kind == "drum" or "drum" in low or "드럼" in low:
+            return "drum"
+        if "bass" in low or "베이스" in low:
+            return "bass"
+        if "guitar" in low or "기타" in low:
+            return "guitar"
+        if "piano" in low or "피아노" in low:
+            return "piano"
+        if "vocal" in low or "보컬" in low or "음성" in low:
+            return "vocals"
+        return "piano"
 
     def _rebuild_controls(self) -> None:
         for child in self.ctrl_frame.winfo_children():
@@ -153,22 +186,55 @@ class EnsemblePanel(ttk.Frame):
         top_pad = tk.Frame(self.ctrl_frame, height=22, bg=self._colors["bg"])
         top_pad.pack(fill="x")
         for t in self._tracks:
+            if not hasattr(t, "_volume"):
+                t._volume = 1.0  # type: ignore[attr-defined]
+            t._timbre = self._guess_timbre(t)  # type: ignore[attr-defined]
             row = ttk.Frame(self.ctrl_frame, height=row_h)
             row.pack_propagate(False)
             row.pack(fill="x")
-            inner = ttk.Frame(row)
-            inner.pack(anchor="w", pady=6)
-            ttk.Label(inner, text=f"{t.name} ({len(t.notes)})", width=16).pack(side="left")
-            m_btn = RoundedButton(inner, text="M", width=28, height=24, command=lambda trk=t: self._toggle_mute(trk))
+            top_line = ttk.Frame(row)
+            top_line.pack(fill="x", pady=(4, 2))
+            ttk.Label(top_line, text=f"{t.name[:16]} ({len(t.notes)})").pack(side="left")
+
+            bot_line = ttk.Frame(row)
+            bot_line.pack(fill="x", pady=(0, 2))
+            tim_var = tk.StringVar(value=t._timbre)  # type: ignore[attr-defined]
+            cb = ttk.Combobox(
+                bot_line, textvariable=tim_var,
+                values=["piano", "guitar", "bass", "vocals", "synth", "drum"],
+                state="readonly", width=7,
+            )
+            cb.bind("<<ComboboxSelected>>", lambda _e, trk=t, v=tim_var: self._set_timbre(trk, v.get()))
+            cb.pack(side="left", padx=(0, 3))
+
+            vol_var = tk.IntVar(value=int(round(t._volume * 100)))  # type: ignore[attr-defined]
+            sp = ttk.Spinbox(
+                bot_line, from_=0, to=150, increment=10, width=4, textvariable=vol_var,
+                command=lambda trk=t, v=vol_var: setattr(trk, "_volume", v.get() / 100.0),
+            )
+            sp.pack(side="left", padx=(0, 3))
+
+            m_btn = RoundedButton(bot_line, text="M", width=26, height=22, command=lambda trk=t: self._toggle_mute(trk))
             m_btn.apply_theme(self._colors, self._colors["bg"])
-            m_btn.pack(side="left", padx=2)
-            s_btn = RoundedButton(inner, text="S", width=28, height=24, command=lambda trk=t: self._solo(trk))
+            m_btn.set_active(t.mute)
+            m_btn.pack(side="left", padx=1)
+            s_btn = RoundedButton(bot_line, text="S", width=26, height=22, command=lambda trk=t: self._solo(trk))
             s_btn.apply_theme(self._colors, self._colors["bg"])
-            s_btn.pack(side="left", padx=2)
-            x_btn = RoundedButton(inner, text="X", width=28, height=24, command=lambda trk=t: self._remove_track(trk))
+            s_btn.pack(side="left", padx=1)
+            x_btn = RoundedButton(bot_line, text="X", width=26, height=22, command=lambda trk=t: self._remove_track(trk))
             x_btn.apply_theme(self._colors, self._colors["bg"])
-            x_btn.pack(side="left", padx=2)
+            x_btn.pack(side="left", padx=1)
             t._ui_mute_btn = m_btn  # type: ignore[attr-defined]
+
+    def _set_timbre(self, trk: Track, timbre: str) -> None:
+        trk._timbre = timbre  # type: ignore[attr-defined]
+        self.redraw()
+
+    def _on_canvas_click(self, event) -> None:
+        pad_x = 56 if self._staff_mode else 12
+        cx = self.canvas.canvasx(event.x)
+        self._seek_t0 = max(0.0, (cx - pad_x) / self._px_per_sec)
+        self.redraw()
 
     def _remove_track(self, trk: Track) -> None:
         self.stop()
@@ -185,29 +251,33 @@ class EnsemblePanel(ttk.Frame):
 
     def _solo(self, trk: Track) -> None:
         self.stop()
-        player.play_mix([(trk.kind, trk.notes)], 0.0)
+        tim = getattr(trk, "_timbre", trk.kind)
+        vol = float(getattr(trk, "_volume", 1.0))
+        player.play_mix([(tim, trk.notes, vol)], self._seek_t0, speed=self._speed())
 
     def play_all(self) -> None:
-        active = [(t.kind, t.notes) for t in self._tracks if not t.mute and t.notes]
+        active = [
+            (getattr(t, "_timbre", t.kind), t.notes, float(getattr(t, "_volume", 1.0)))
+            for t in self._tracks if not t.mute and t.notes
+        ]
         if not active:
             return
         sp = self._speed()
-        dur = player.play_mix(active, 0.0, speed=sp)
+        dur = player.play_mix(active, self._seek_t0, speed=sp)
         if dur > 0:
-            self._t0, self._dur, self._wall = 0.0, dur, time.monotonic()
+            self._t0, self._dur, self._wall = self._seek_t0, dur, time.monotonic()
             self._tick_playhead(sp)
 
     def play_audio_all(self) -> None:
         from pathlib import Path
 
-        wavs = [
-            str(Path(t.work_dir) / "analysis.wav")
-            for t in self._tracks if not t.mute
-        ]
+        active = [t for t in self._tracks if not t.mute]
+        wavs = [str(Path(t.work_dir) / "analysis.wav") for t in active]
+        vols = [float(getattr(t, "_volume", 1.0)) for t in active]
         sp = self._speed()
-        dur = player.play_audio_mix(wavs, 0.0, speed=sp)
+        dur = player.play_audio_mix(wavs, self._seek_t0, speed=sp, volumes=vols)
         if dur > 0:
-            self._t0, self._dur, self._wall = 0.0, dur, time.monotonic()
+            self._t0, self._dur, self._wall = self._seek_t0, dur, time.monotonic()
             self._tick_playhead(sp)
 
     def export_mix(self) -> None:
@@ -278,30 +348,39 @@ class EnsemblePanel(ttk.Frame):
         total_h = max(240, len(self._tracks) * row_h + 28)
         self.canvas.configure(scrollregion=(0, 0, total_w, total_h))
 
-        for sec in range(0, int(max_t) + 2, 2):
-            x = pad_x + sec * self._px_per_sec
-            self.canvas.create_line(x, 0, x, total_h, fill=c["border"], dash=(2, 4))
-            self.canvas.create_text(x + 4, 6, text=f"{sec}s", fill=c["muted"], anchor="nw", font=("Malgun Gothic", 7))
+        beats_num = int(self.meter_var.get().split("/")[0])
+        sec_per_measure = (60.0 / max(40.0, self._bpm)) * beats_num
+        m_idx = 1
+        t_cur = 0.0
+        while t_cur <= max_t + sec_per_measure:
+            x = pad_x + t_cur * self._px_per_sec
+            self.canvas.create_line(x, 0, x, total_h, fill=c["border"], dash=(3, 3))
+            self.canvas.create_text(x + 4, 6, text=f"{m_idx}", fill=c["muted"], anchor="nw", font=("Malgun Gothic", 7, "bold"))
+            m_idx += 1
+            t_cur += sec_per_measure
 
         palette = list(TRACK_COLORS.values())
         for idx, t in enumerate(self._tracks):
             y0 = 22 + idx * row_h
             fallback_col = palette[idx % len(palette)]
-            col = c["muted"] if t.mute else TRACK_COLORS.get(t.name.lower(), fallback_col)
+            tim = getattr(t, "_timbre", self._guess_timbre(t))
+            col = c["muted"] if t.mute else TRACK_COLORS.get(tim, fallback_col)
             self.canvas.create_rectangle(4, y0, total_w - 4, y0 + row_h - 8, outline=c["border"], fill=c["panel"])
-            self.canvas.create_text(10, y0 + 4, text=t.name, fill=c["fg"], anchor="nw", font=("Malgun Gothic", 8, "bold"))
+            self.canvas.create_text(10, y0 + 4, text=f"{t.name} [{tim}]", fill=c["fg"], anchor="nw", font=("Malgun Gothic", 8, "bold"))
             if self._staff_mode:
                 gap = 7
                 staff_top = y0 + 24
                 for line_i in range(5):
                     ly = staff_top + line_i * gap
                     self.canvas.create_line(10, ly, total_w - 8, ly, fill=c["muted"])
-                self.canvas.create_text(24, staff_top + 2 * gap, text="\U0001d11e", font=("Segoe UI Symbol", 22), fill=c["fg"])
+                clef_ch = "\U0001d122" if tim == "bass" else ("\u266b" if tim == "drum" else "\U0001d11e")
+                self.canvas.create_text(24, staff_top + 2 * gap, text=clef_ch, font=("Segoe UI Symbol", 20), fill=c["fg"])
+                base_diatonic = (2 * 7 + 4) if tim == "bass" else BOTTOM_E4
                 bottom_y = staff_top + 4 * gap
                 for n in t.notes:
                     nx = pad_x + n.start * self._px_per_sec
                     d, sharp = diatonic(n.midi)
-                    ny = max(y0 + 10, min(y0 + row_h - 14, bottom_y - (d - BOTTOM_E4) * (gap / 2)))
+                    ny = max(y0 + 10, min(y0 + row_h - 14, bottom_y - (d - base_diatonic) * (gap / 2)))
                     self.canvas.create_oval(nx - 4, ny - 3, nx + 4, ny + 3, fill=col, outline=col)
                     self.canvas.create_line(nx + 4, ny, nx + 4, ny - 16, fill=col, width=1.5)
                     if sharp:
@@ -312,3 +391,7 @@ class EnsemblePanel(ttk.Frame):
                     nx1 = max(nx0 + 4, pad_x + n.end * self._px_per_sec)
                     ny = y0 + 42 - max(6, min(32, int((n.midi - 36) * 0.6)))
                     self.canvas.create_rectangle(nx0, ny, nx1, ny + 6, fill=col, outline="")
+
+        if self._seek_t0 > 0:
+            sx = pad_x + self._seek_t0 * self._px_per_sec
+            self.canvas.create_line(sx, 0, sx, total_h, fill=c["accent"], width=2, dash=(4, 2))
