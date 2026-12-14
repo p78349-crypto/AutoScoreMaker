@@ -41,9 +41,11 @@ class EnsemblePanel(ttk.Frame):
         self.btn_play.pack(side="left", padx=(0, 6))
         self.btn_stop = RoundedButton(bar, text=tr("ens_stop"), width=86, height=28, command=self.stop)
         self.btn_stop.pack(side="left", padx=(0, 6))
+        self.btn_add = RoundedButton(bar, text=tr("ens_add"), width=110, height=28, command=self.add_track_file)
+        self.btn_add.pack(side="left", padx=(0, 6))
         self.btn_load = RoundedButton(bar, text=tr("ens_load"), width=156, height=28, command=self.open_folder)
         self.btn_load.pack(side="left")
-        self._buttons.extend([self.btn_play, self.btn_stop, self.btn_load])
+        self._buttons.extend([self.btn_play, self.btn_stop, self.btn_add, self.btn_load])
 
         body = ttk.Frame(self)
         body.pack(fill="both", expand=True)
@@ -66,7 +68,26 @@ class EnsemblePanel(ttk.Frame):
     def apply_language(self) -> None:
         self.btn_play.config(text=tr("ens_play"))
         self.btn_stop.config(text=tr("ens_stop"))
+        self.btn_add.config(text=tr("ens_add"))
         self.btn_load.config(text=tr("ens_load"))
+        self.redraw()
+
+    def add_track_file(self) -> None:
+        path = filedialog.askopenfilename(
+            filetypes=[("Audio/MIDI", "*.wav *.mp3 *.flac *.ogg *.mid"), ("All files", "*.*")]
+        )
+        if not path:
+            return
+        from pathlib import Path
+        from core import pipeline
+
+        p = Path(path)
+        work = str(p.with_suffix("")) + f"_track_{len(self._tracks) + 1}"
+        prj = pipeline.analyze(str(p), work)
+        self._tracks.append(
+            Track(name=p.stem[:18], kind="melodic", work_dir=work, notes=list(prj.notes))
+        )
+        self._rebuild_controls()
         self.redraw()
 
     def set_single_project(self, project) -> None:

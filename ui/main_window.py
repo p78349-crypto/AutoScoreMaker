@@ -98,6 +98,10 @@ class MainWindow:
         self.btn_fs.pack(side="right", padx=(4, 4))
         self._all_buttons.append(self.btn_fs)
 
+        self.btn_help = RoundedButton(nav, text=tr("btn_help"), width=78, height=30, command=self._show_help)
+        self.btn_help.pack(side="right", padx=(4, 4))
+        self._all_buttons.append(self.btn_help)
+
         # 2단: 섹션별 하위 액션 바
         sub_host = ttk.Frame(self.root, padding=(8, 2, 8, 4))
         sub_host.pack(fill="x")
@@ -202,6 +206,20 @@ class MainWindow:
         self.dash_text.insert("1.0", "\n".join(info))
         self.dash_text.configure(state="disabled")
 
+    def _show_help(self) -> None:
+        c = THEMES.get(self._theme_name, THEMES["다크"])
+        dlg = tk.Toplevel(self.root)
+        dlg.title(tr("help_title"))
+        dlg.geometry("620x440")
+        dlg.configure(bg=c["bg"])
+        txt = tk.Text(
+            dlg, wrap="word", font=("Malgun Gothic", 10),
+            bg=c["input"], fg=c["fg"], padx=12, pady=12, relief="flat",
+        )
+        txt.insert("1.0", tr("help_body"))
+        txt.configure(state="disabled")
+        txt.pack(fill="both", expand=True, padx=12, pady=12)
+
     def _toggle_fullscreen(self) -> None:
         self._is_fullscreen = not self._is_fullscreen
         self.root.attributes("-fullscreen", self._is_fullscreen)
@@ -266,6 +284,7 @@ class MainWindow:
         cur_lang_name = next((n for c, n in SUPPORTED_LANGUAGES if c == get_lang()), "한국어")
         self.btn_lang.config(text=f"{cur_lang_name} ▾")
         self.btn_fs.config(text=tr("btn_fs"))
+        self.btn_help.config(text=tr("btn_help"))
         self.btn_open.config(text=tr("btn_open"))
         self.btn_proj.config(text=tr("btn_proj"))
         self.btn_dash_open.config(text=tr("btn_open"))

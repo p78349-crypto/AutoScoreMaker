@@ -13,27 +13,59 @@ PACKS: dict[str, dict[str, str]] = {
     "ko": {
         "title": "AutoScoreMaker v0.2 — 악기별 채보 · 동시 연주 스튜디오",
         "nav_dash": "대시보드", "nav_score": "채보 · 편집", "nav_ensemble": "악기별 동시연주", "nav_export": "내보내기 · 가사",
-        "theme_btn": "테마", "btn_fs": "전체화면 (F11)",
+        "theme_btn": "테마", "btn_fs": "전체화면 (F11)", "btn_help": "도움말",
+        "help_title": "AutoScoreMaker 사용 안내",
+        "help_body": (
+            "1. 음원 채보 및 편집\n"
+            "  - [채보 · 편집 > 음원 열기]로 .wav, .mp3, .flac, .ogg 파일을 불러와 자동 채보합니다.\n"
+            "  - [노트 목록], [피아노롤], [오선보] 탭에서 음표·신뢰도를 확인하고 수정할 수 있습니다.\n\n"
+            "2. 악기별 표시 및 동시 연주 (합주)\n"
+            "  - [악기별 동시연주] 탭에서 [+ 악기 추가]로 개별 음원/MIDI를 추가하거나,\n"
+            "    [멀티트랙 폴더 열기]로 분리된 스템 폴더(tracks.json)를 한 번에 불러옵니다.\n"
+            "  - 각 악기 옆의 [M](음소거) / [S](솔로) 버튼과 [▶ 동시 연주]로 합주를 검수하세요.\n\n"
+            "3. 가사 추출 및 내보내기\n"
+            "  - [채보 · 편집 > 가사 추출]로 Whisper 가사를 음표에 자동 정렬합니다.\n"
+            "  - [내보내기 · 가사]에서 MIDI, MusicXML, 데이터셋, 프로젝트를 저장할 수 있습니다.\n\n"
+            "4. 화면·언어·테마\n"
+            "  - 우측 상단에서 15개 언어와 5종 테마를 전환할 수 있으며 자동 저장됩니다.\n"
+            "  - F11 키로 전체 화면을 전환합니다 (Esc로 복귀)."
+        ),
         "btn_open": "음원 열기", "btn_proj": "프로젝트 열기", "btn_quant": "양자화 1/16",
         "btn_lyrics": "가사 추출", "btn_mix": "멀티트랙", "btn_midi": "MIDI 저장",
         "btn_xml": "MusicXML", "btn_ds": "데이터셋", "btn_view": "악보 보기", "btn_save": "프로젝트 저장",
         "status_init": "음원을 열어주세요 (F11: 전체 화면)",
         "tab_list": "노트 목록", "tab_roll": "피아노롤", "tab_staff": "오선보", "tab_ensemble": "악기별 동시연주",
         "col_start": "시작(s)", "col_dur": "길이(s)", "col_note": "음", "col_conf": "신뢰도", "col_lyric": "가사",
-        "ens_play": "▶ 동시 연주", "ens_stop": "■ 정지", "ens_load": "멀티트랙 폴더 열기",
+        "ens_play": "▶ 동시 연주", "ens_stop": "■ 정지", "ens_add": "+ 악기 추가", "ens_load": "멀티트랙 폴더 열기",
         "ens_empty": "음원을 분석하거나 멀티트랙 폴더를 열면 악기별 악보가 표시됩니다.",
     },
     "en": {
         "title": "AutoScoreMaker v0.2 — Multi-Instrument Score & Ensemble Studio",
         "nav_dash": "Dashboard", "nav_score": "Score & Edit", "nav_ensemble": "Ensemble", "nav_export": "Export & Lyrics",
-        "theme_btn": "Theme", "btn_fs": "Full Screen (F11)",
+        "theme_btn": "Theme", "btn_fs": "Full Screen (F11)", "btn_help": "Help",
+        "help_title": "AutoScoreMaker Guide",
+        "help_body": (
+            "1. Audio Transcription & Editing\n"
+            "  - Click [Score & Edit > Open Audio] to transcribe .wav, .mp3, .flac, or .ogg.\n"
+            "  - Inspect and edit notes in [Note List], [Piano Roll], and [Staff].\n\n"
+            "2. Multi-Instrument Display & Ensemble Playback\n"
+            "  - In [Multi-Instrument], click [+ Add Track] to add an audio/MIDI file,\n"
+            "    or [Open Multitrack Folder] to load a separated stems folder (tracks.json).\n"
+            "  - Use [M] (Mute), [S] (Solo), and [▶ Play Mix] to audition all tracks together.\n\n"
+            "3. Lyrics & Export\n"
+            "  - Click [Lyrics (AI)] to align Whisper lyrics onto notes.\n"
+            "  - Export MIDI, MusicXML, Dataset, or Project from [Export & Lyrics].\n\n"
+            "4. Language, Themes & Shortcuts\n"
+            "  - Switch 15 languages and 5 themes from the top-right menus (auto-saved).\n"
+            "  - Press F11 for full screen (Esc to exit)."
+        ),
         "btn_open": "Open Audio", "btn_proj": "Open Project", "btn_quant": "Quantize 1/16",
         "btn_lyrics": "Lyrics (AI)", "btn_mix": "Multitrack", "btn_midi": "Save MIDI",
         "btn_xml": "MusicXML", "btn_ds": "Dataset", "btn_view": "View Score", "btn_save": "Save Project",
         "status_init": "Open an audio file to begin (F11: Full Screen)",
         "tab_list": "Note List", "tab_roll": "Piano Roll", "tab_staff": "Staff", "tab_ensemble": "Multi-Instrument",
         "col_start": "Start(s)", "col_dur": "Dur(s)", "col_note": "Note", "col_conf": "Conf.", "col_lyric": "Lyric",
-        "ens_play": "▶ Play Mix", "ens_stop": "■ Stop", "ens_load": "Open Multitrack Folder",
+        "ens_play": "▶ Play Mix", "ens_stop": "■ Stop", "ens_add": "+ Add Track", "ens_load": "Open Multitrack Folder",
         "ens_empty": "Analyze audio or open a multitrack folder to view instrument tracks.",
     },
     "ja": {
