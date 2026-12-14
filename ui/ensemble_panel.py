@@ -154,6 +154,55 @@ class EnsemblePanel(ttk.Frame):
         self._rebuild_controls()
         self.redraw()
 
+    def _prompt_instrument(self, guessed: str) -> tuple[str, str] | None:
+        c = self._colors
+        choices = [
+            ("vocals", "보컬 (Vocals)"),
+            ("piano", "피아노 (Piano)"),
+            ("guitar", "기타 (Guitar)"),
+            ("bass", "베이스 (Bass)"),
+            ("drum", "드럼 (Drums)"),
+            ("synth", "신스/기타음 (Synth)"),
+        ]
+        dlg = tk.Toplevel(self)
+        dlg.title("악기 선택")
+        dlg.geometry("280x270")
+        dlg.resizable(False, False)
+        dlg.configure(bg=c["bg"])
+        dlg.transient(self.winfo_toplevel())
+        dlg.grab_set()
+
+        tk.Label(dlg, text="이 트랙의 악기 종류를 선택하세요:", bg=c["bg"], fg=c["fg"],
+                 font=("Malgun Gothic", 9, "bold")).pack(anchor="w", padx=14, pady=(12, 6))
+        var = tk.StringVar(value=guessed)
+        for val, lbl in choices:
+            tk.Radiobutton(
+                dlg, text=lbl, value=val, variable=var,
+                bg=c["bg"], fg=c["fg"], selectcolor=c["panel"],
+                activebackground=c["bg"], activeforeground=c["fg"],
+                font=("Malgun Gothic", 9),
+            ).pack(anchor="w", padx=18, pady=2)
+
+        res: dict[str, tuple[str, str] | None] = {"val": None}
+        labels_map = {v: l.split(" ")[0] for v, l in choices}
+
+        def confirm():
+            v = var.get()
+            res["val"] = (v, labels_map.get(v, v))
+            dlg.destroy()
+
+        btn_row = tk.Frame(dlg, bg=c["bg"])
+        btn_row.pack(fill="x", padx=14, pady=(10, 10))
+        ok_b = RoundedButton(btn_row, text="확인", width=96, height=28, accent=True, command=confirm)
+        ok_b.apply_theme(c, c["bg"])
+        ok_b.pack(side="left", padx=(0, 8))
+        ca_b = RoundedButton(btn_row, text="취소", width=84, height=28, command=dlg.destroy)
+        ca_b.apply_theme(c, c["bg"])
+        ca_b.pack(side="left")
+
+        dlg.wait_window()
+        return res["val"]
+
     def add_track_file(self) -> None:
         path = filedialog.askopenfilename(
             filetypes=[("Audio/MIDI", "*.wav *.mp3 *.flac *.ogg *.mid"), ("All files", "*.*")]
@@ -164,11 +213,23 @@ class EnsemblePanel(ttk.Frame):
         from core import pipeline
 
         p = Path(path)
+        tmp_trk = Track(name=p.stem, kind="melodic", work_dir=".", notes=[])
+        guessed = self._guess_timbre(tmp_trk)
+        picked = self._prompt_instrument(guessed)
+        if picked is None:
+            return
+        tim, short_label = picked
+
         work = str(p.with_suffix("")) + f"_track_{len(self._tracks) + 1}"
         prj = pipeline.analyze(str(p), work)
-        self._tracks.append(
-            Track(name=p.stem[:18], kind="melodic", work_dir=work, notes=list(prj.notes))
+        trk = Track(
+            name=short_label,
+            kind="drum" if tim == "drum" else "melodic",
+            work_dir=work,
+            notes=list(prj.notes),
         )
+        trk._timbre = tim  # type: ignore[attr-defined]
+        self._tracks.append(trk)
         self._rebuild_controls()
         self.redraw()
 
