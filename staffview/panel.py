@@ -79,6 +79,8 @@ class StaffPanel(ttk.Frame):
         self._ph = None               # 재생선 아이템
         self._ph_job = None
         self._t0 = 0.0                # 재생 시작(곡 시간)
+        self._seek_t0 = 0.0
+        self._cur_t = 0.0
         self._dur = 0.0
         self._wall = 0.0
 
@@ -87,7 +89,7 @@ class StaffPanel(ttk.Frame):
     def _start_pos(self) -> float:
         if self.ctrl.sel:
             return min(n.start for n in self.ctrl.sel)
-        return 0.0
+        return self._seek_t0
 
     def _play_melody(self) -> None:
         notes = self.ctrl.editor.notes
