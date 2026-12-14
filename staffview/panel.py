@@ -189,13 +189,19 @@ class StaffPanel(ttk.Frame):
     def _click(self, event) -> None:
         self.canvas.focus_set()
         cx = self.canvas.canvasx(event.x)
+        cy = self.canvas.canvasy(event.y)
         best, dist = None, 14.0
         for x, n in self._hits:
             d = abs(x - cx)
             if d < dist:
                 best, dist = n, d
         if best is None:
+            self._drag_note = None
             return
+        self._drag_note = best
+        self._drag_start = (cx, cy)
+        self._drag_orig = (best.midi, best.start, best.end)
+        self._drag_changed = False
         self.ctrl.sel = [best]
         self.ctrl.refresh()
         self.refresh()
@@ -203,3 +209,35 @@ class StaffPanel(ttk.Frame):
             best.midi,
             max(0.3, min(1.5, best.duration)),
         )
+
+    def _drag(self, event) -> None:
+        n = self._drag_note
+        if n is None:
+            return
+        cx = self.canvas.canvasx(event.x)
+        cy = self.canvas.canvasy(event.y)
+        dx = cx - self._drag_start[0]
+        dy = cy - self._drag_start[1]
+        orig_midi, orig_s, orig_e = self._drag_orig
+        new_midi = max(24, min(96, int(orig_midi - round(dy / 5.0))))
+        dt = dx / render.PPS
+        dur = max(0.05, orig_e - orig_s)
+        new_s = max(0.0, round(orig_s + dt, 3))
+        if new_midi != n.midi or abs(new_s - n.start) >= 0.02:
+            if not self._drag_changed:
+                self.ctrl.editor.snapshot()
+                self._drag_changed = True
+            names = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+            n.midi = new_midi
+            n.name = f"{names[new_midi % 12]}{new_midi // 12 - 1}"
+            n.start = new_s
+            n.end = round(new_s + dur, 3)
+            self.refresh()
+
+    def _release(self, _event) -> None:
+        if self._drag_note is not None and self._drag_changed:
+            n = self._drag_note
+            self.ctrl._changed()
+            player.play_tone(n.midi, max(0.3, min(1.2, n.duration)))
+        self._drag_note = None
+        self._drag_changed = False
