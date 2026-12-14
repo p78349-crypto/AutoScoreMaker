@@ -1,0 +1,144 @@
+"""음표/원본 구간 재생 (winsound — 외부 의존성 없음).
+
+winsound 제약:
+- SND_MEMORY+SND_ASYNC 금지
+- 메모리 동기 재생을 다른 스레드에서 돌리면
+  PURGE가 재생 종료까지 블로킹됨 (긴 곡에서 행)
+→ 임시 WAV 파일 + SND_FILENAME|SND_ASYNC 사용.
+  파일은 2개를 번갈아 써서 잠금 충돌 회피.
+"""
+
+import logging
+import tempfile
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+
+log = logging.getLogger(__name__)
+
+_tmp_idx = 0
+
+
+def play_tone(midi: int, dur: float = 0.6) -> None:
+    """검출 음표의 사인톤 재생 (피치 확인용)."""
+    sr = 22050
+    freq = 440.0 * 2 ** ((midi - 69) / 12)
+    t = np.arange(int(sr * dur)) / sr
+    env = np.minimum(
+        1.0, np.minimum(t / 0.01, (dur - t) / 0.12)
+    )
+    sig = 0.4 * np.sin(2 * np.pi * freq * t) * env
+    # 배음 약간 추가 (순음보다 듣기 쉬움)
+    sig += 0.1 * np.sin(2 * np.pi * freq * 2 * t) * env
+    _play_array(sig.astype("float32"), sr)
+
+
+def play_segment(
+    wav_path: str,
+    start: float,
+    end: float,
+    pad: float = 0.05,
+) -> None:
+    """원본 오디오의 해당 구간 재생 (실제 가창 확인용)."""
+    data, sr = sf.read(wav_path, dtype="float32")
+    if data.ndim > 1:
+        data = data.mean(axis=1)
+    s = max(0, int((start - pad) * sr))
+    e = min(len(data), int((end + pad) * sr))
+    if e - s < int(0.2 * sr):          # 최소 0.2초
+        e = min(len(data), s + int(0.2 * sr))
+    _play_array(data[s:e], sr)
+
+
+def play_melody(notes, t0: float = 0.0) -> float:
+    """음표열 전체를 합성 멜로디로 재생. 길이(초) 반환."""
+    return play_mix([("melodic", notes)], t0)
+
+
+def play_mix(
+    tracks: list[tuple[str, list]],
+    t0: float = 0.0,
+) -> float:
+    """여러 트랙 합주 재생. tracks=[(kind, notes)].
+
+    kind=="drum" 은 노이즈 타격음, 그 외 사인톤.
+    """
+    sr = 22050
+    todo = [
+        (k, [n for n in ns if n.end > t0])
+        for k, ns in tracks
+    ]
+    todo = [(k, ns) for k, ns in todo if ns]
+    if not todo:
+        return 0.0
+    t_end = max(
+        n.end for _, ns in todo for n in ns
+    )
+    buf = np.zeros(int(sr * (t_end - t0)) + sr // 10)
+    gain = 1.0 / max(1, len(todo)) ** 0.5
+    for kind, ns in todo:
+        _render_into(
+            buf, ns, t0, sr, kind == "drum", gain
+        )
+    np.clip(buf, -1.0, 1.0, out=buf)
+    _play_array(buf.astype("float32"), sr)
+    return t_end - t0
+
+
+def _render_into(
+    buf, notes, t0, sr, drum: bool, gain: float
+) -> None:
+    rng = np.random.default_rng(0)
+    for n in notes:
+        s = max(0.0, n.start - t0)
+        i0 = int(s * sr)
+        if drum:
+            d = 0.04
+            t = np.arange(int(sr * d)) / sr
+            env = np.exp(-t * 90.0)
+            sig = 0.5 * gain * rng.standard_normal(
+                len(t)
+            ) * env
+        else:
+            d = max(0.06, n.end - max(n.start, t0))
+            t = np.arange(int(sr * d)) / sr
+            env = np.minimum(
+                1.0,
+                np.minimum(t / 0.01, (d - t) / 0.08),
+            ).clip(0)
+            f = 440.0 * 2 ** ((n.midi - 69) / 12)
+            sig = gain * (
+                0.5 * np.sin(2 * np.pi * f * t)
+                + 0.12 * np.sin(2 * np.pi * 2 * f * t)
+            ) * env
+        buf[i0:i0 + len(sig)] += sig
+
+
+def stop() -> None:
+    try:
+        import winsound
+
+        winsound.PlaySound(None, winsound.SND_PURGE)
+    except Exception:
+        pass
+
+
+def _play_array(data: np.ndarray, sr: int) -> None:
+    global _tmp_idx
+    try:
+        import winsound
+    except ImportError:
+        log.warning("winsound 없음 — 재생 생략")
+        return
+    stop()
+    path = (
+        Path(tempfile.gettempdir())
+        / f"asm_play{_tmp_idx}.wav"
+    )
+    _tmp_idx ^= 1
+    sf.write(str(path), data, sr, subtype="PCM_16")
+    winsound.PlaySound(
+        str(path),
+        winsound.SND_FILENAME | winsound.SND_ASYNC,
+    )
