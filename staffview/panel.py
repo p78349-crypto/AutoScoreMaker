@@ -115,13 +115,25 @@ class StaffPanel(ttk.Frame):
 
     def _stop(self) -> None:
         player.stop()
+        if self._ph_job:
+            self._seek_t0 = self._cur_t
         self._playhead_stop()
+        self._draw_seek_cursor()
 
     # ---------- 재생선 ----------
 
+    def _draw_seek_cursor(self) -> None:
+        self.canvas.delete("seek_cursor")
+        if not self.ctrl.editor.notes:
+            return
+        x = render.PAD_X + self._seek_t0 * render.PPS
+        self.canvas.create_line(x, 20, x, 200, fill="#cc0000", width=2, tags="seek_cursor")
+
     def _playhead_start(self, t0: float, dur: float) -> None:
         self._playhead_stop()
+        self.canvas.delete("seek_cursor")
         self._t0, self._dur = t0, dur
+        self._cur_t = t0
         self._wall = time.time()
         self._ph = self.canvas.create_line(
             0, 20, 0, 200, fill="#cc0000", width=2,
@@ -140,8 +152,10 @@ class StaffPanel(ttk.Frame):
         elapsed = time.time() - self._wall
         if elapsed >= self._dur:
             self._playhead_stop()
+            self._draw_seek_cursor()
             return
         t = self._t0 + elapsed
+        self._cur_t = t
         x = render.PAD_X + t * render.PPS
         self.canvas.coords(self._ph, x, 20, x, 200)
         self._follow(x)
@@ -193,6 +207,7 @@ class StaffPanel(ttk.Frame):
                 n.lyric,
             )
             self._hits.append((x, n))
+        self._draw_seek_cursor()
 
     # ---------- 상호작용 ----------
 
