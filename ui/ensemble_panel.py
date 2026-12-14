@@ -131,7 +131,16 @@ class EnsemblePanel(ttk.Frame):
             s_btn = RoundedButton(row, text="S", width=28, height=24, command=lambda trk=t: self._solo(trk))
             s_btn.apply_theme(self._colors, self._colors["bg"])
             s_btn.pack(side="left", padx=2)
+            x_btn = RoundedButton(row, text="X", width=28, height=24, command=lambda trk=t: self._remove_track(trk))
+            x_btn.apply_theme(self._colors, self._colors["bg"])
+            x_btn.pack(side="left", padx=2)
             t._ui_mute_btn = m_btn  # type: ignore[attr-defined]
+
+    def _remove_track(self, trk: Track) -> None:
+        self.stop()
+        self._tracks = [t for t in self._tracks if t is not trk]
+        self._rebuild_controls()
+        self.redraw()
 
     def _toggle_mute(self, trk: Track) -> None:
         trk.mute = not trk.mute
