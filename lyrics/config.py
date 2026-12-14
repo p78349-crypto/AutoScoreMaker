@@ -15,18 +15,20 @@ LOCAL_MODELS = [
         _ENV_MODEL,
         str(_APP_ROOT / "models" / "faster-whisper-large-v3"),
         str(_APP_ROOT / "models" / "faster-whisper-large-v3-turbo"),
+        r"D:\AIModel\faster-whisper-large-v3",
     ) if p
 ]
 FALLBACK_MODEL = "base"  # 미발견 시 자동 다운로드
 
-# 가사 언어 (None=자동감지 — 노래는 전주 탓에 오감지 잦음)
-LANGUAGE: str | None = "ko"
+# 가사 언어 (None=자동감지)
+LANGUAGE: str | None = None
 
 # 환청(hallucination) 필터
 LOGPROB_MIN = -1.5      # 평균 로그확률 하한 (쓰레기 전사)
 HALLUCINATIONS = [
-    "감사합니다", "시청해 주셔서", "시청해주셔서",
-    "구독", "좋아요", "다음 영상", "자막",
+    "감사합니다", "고맙습니다", "박수", "시청해 주셔서", "시청해주셔서",
+    "구독", "좋아요", "다음 영상", "자막", "MBC", "KBS", "SBS",
+    "Thank you", "Thanks for watching", "Subscribe",
 ]
 # 주의: no_speech_prob는 가창 구간에서도 0.9+가 나와
 # 단독 판정 기준으로 쓰지 않는다 (실측: 정상 소절 0.97)

@@ -9,6 +9,7 @@ winsound 제약:
 """
 
 import logging
+import errno
 import tempfile
 from pathlib import Path
 
@@ -18,6 +19,68 @@ import soundfile as sf
 log = logging.getLogger(__name__)
 
 _tmp_idx = 0
+
+SUPPORTED_METER_DENOMS = (1, 2, 4, 8, 16)
+
+
+def parse_meter(meter: str) -> tuple[int, int]:
+    """박자표 문자열('4/4', '6/8', '7/8' 등)을 (분자, 분모)로 파싱."""
+    parts = str(meter).strip().split("/")
+    if len(parts) != 2:
+        raise ValueError("박자표는 '4/4', '6/8', '7/8' 같은 분수 형식이어야 합니다.")
+    try:
+        num = int(parts[0].strip())
+        denom = int(parts[1].strip())
+    except ValueError as exc:
+        raise ValueError("박자표 숫자가 올바르지 않습니다.") from exc
+    if not (1 <= num <= 32) or denom not in SUPPORTED_METER_DENOMS:
+        raise ValueError("분자는 1~32, 분모는 1·2·4·8·16만 지원합니다.")
+    return num, denom
+
+
+def render_metronome(
+    buf: np.ndarray,
+    sr: int,
+    t0: float,
+    speed: float,
+    bpm: float,
+    meter: str,
+    gain: float = 0.45,
+    offset: float = 0.0,
+) -> None:
+    """재생 버퍼에 박자표 강약을 반영한 메트로놈 클릭음을 합성."""
+    if len(buf) == 0:
+        return
+    num, denom = parse_meter(meter)
+    beat_orig = (60.0 / max(40.0, float(bpm))) * (4.0 / denom)
+    sp = max(0.25, min(4.0, float(speed)))
+    dur_play = len(buf) / float(sr)
+    click_len = int(sr * 0.035)
+    t_c = np.arange(click_len) / sr
+    env = np.exp(-t_c * 140.0)
+    k = max(0, int(np.floor((t0 - offset) / beat_orig)))
+    if offset + k * beat_orig < t0 - 1e-6:
+        k += 1
+    while True:
+        s = (offset + k * beat_orig - t0) / sp
+        if s >= dur_play:
+            break
+        if s >= -1e-6:
+            i0 = max(0, int(round(s * sr)))
+            pos = k % num
+            if pos == 0:
+                freq, amp = 1200.0, gain
+            elif (num >= 4 and num % 2 == 0 and pos == num // 2) or (
+                num >= 6 and num % 3 == 0 and pos % 3 == 0
+            ):
+                freq, amp = 960.0, gain * 0.72
+            else:
+                freq, amp = 780.0, gain * 0.52
+            sig = amp * np.sin(2 * np.pi * freq * t_c) * env
+            end_i = min(len(buf), i0 + len(sig))
+            if end_i > i0:
+                buf[i0:end_i] += sig[: end_i - i0]
+        k += 1
 
 
 def play_tone(midi: int, dur: float = 0.6) -> None:
@@ -39,6 +102,7 @@ def play_segment(
     start: float,
     end: float,
     pad: float = 0.05,
+    metronome: tuple[float, str, float] | tuple[float, str] | None = None,
 ) -> None:
     """원본 오디오의 해당 구간 재생 (실제 가창 확인용)."""
     data, sr = sf.read(wav_path, dtype="float32")
@@ -48,18 +112,28 @@ def play_segment(
     e = min(len(data), int((end + pad) * sr))
     if e - s < int(0.2 * sr):          # 최소 0.2초
         e = min(len(data), s + int(0.2 * sr))
-    _play_array(data[s:e], sr)
+    seg = data[s:e].copy()
+    if metronome is not None:
+        offset = metronome[2] if len(metronome) > 2 else 0.0
+        render_metronome(seg, sr, max(0.0, start - pad), 1.0, metronome[0], metronome[1], offset=offset)
+        np.clip(seg, -1.0, 1.0, out=seg)
+    _play_array(seg, sr)
 
 
-def play_melody(notes, t0: float = 0.0) -> float:
+def play_melody(
+    notes,
+    t0: float = 0.0,
+    metronome: tuple[float, str, float] | tuple[float, str] | None = None,
+) -> float:
     """음표열 전체를 합성 멜로디로 재생. 길이(초) 반환."""
-    return play_mix([("melodic", notes)], t0)
+    return play_mix([("melodic", notes)], t0, metronome=metronome)
 
 
 def play_mix(
     tracks: list[tuple],
     t0: float = 0.0,
     speed: float = 1.0,
+    metronome: tuple[float, str, float] | tuple[float, str] | None = None,
 ) -> float:
     """여러 트랙 합주 재생. tracks=[(kind, notes)] 또는 [(kind, notes, volume)]."""
     sr = 22050
@@ -86,6 +160,9 @@ def play_mix(
     gain = 1.0 / max(1, len(scaled)) ** 0.5
     for kind, ns, vol in scaled:
         _render_into(buf, ns, t0_s, sr, kind, gain * vol)
+    if metronome is not None:
+        offset = metronome[2] if len(metronome) > 2 else 0.0
+        render_metronome(buf, sr, t0, sp, metronome[0], metronome[1], offset=offset)
     np.clip(buf, -1.0, 1.0, out=buf)
     _play_array(buf.astype("float32"), sr)
     return t_end - t0_s
@@ -105,7 +182,7 @@ def mix_audio_files(
     arrays = []
     for idx, p in enumerate(wav_paths):
         if not p or not Path(p).is_file():
-            continue
+            raise FileNotFoundError(errno.ENOENT, "Audio file not found", p or "(empty path)")
         vol = float(volumes[idx]) if (volumes and idx < len(volumes)) else 1.0
         if vol <= 0:
             continue
@@ -137,11 +214,16 @@ def play_audio_mix(
     t0: float = 0.0,
     speed: float = 1.0,
     volumes: list[float] | None = None,
+    metronome: tuple[float, str] | None = None,
 ) -> float:
     """여러 WAV 파일의 원음을 배속·볼륨 적용해 동시 재생. 길이(초) 반환."""
     buf, sr = mix_audio_files(wav_paths, t0=t0, speed=speed, volumes=volumes)
     if len(buf) == 0:
         return 0.0
+    if metronome is not None:
+        offset = metronome[2] if len(metronome) > 2 else 0.0
+        render_metronome(buf, sr, t0, speed, metronome[0], metronome[1], offset=offset)
+        np.clip(buf, -1.0, 1.0, out=buf)
     _play_array(buf, sr)
     return len(buf) / float(sr)
 
@@ -189,19 +271,23 @@ def _render_into(
 def stop() -> None:
     try:
         import winsound
-
-        winsound.PlaySound(None, winsound.SND_PURGE)
-    except Exception:
-        pass
+    except ImportError as exc:
+        log.error("winsound is unavailable; audio cannot be stopped")
+        raise RuntimeError("winsound is unavailable") from exc
+    try:
+        winsound.PlaySound(None, 0)
+    except RuntimeError:
+        log.exception("Failed to stop audio playback")
+        raise
 
 
 def _play_array(data: np.ndarray, sr: int) -> None:
     global _tmp_idx
     try:
         import winsound
-    except ImportError:
-        log.warning("winsound 없음 — 재생 생략")
-        return
+    except ImportError as exc:
+        log.error("winsound is unavailable; audio cannot be played")
+        raise RuntimeError("winsound is unavailable") from exc
     stop()
     path = (
         Path(tempfile.gettempdir())

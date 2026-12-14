@@ -8,11 +8,23 @@ STAFF_TOP = 60         # 첫 줄(F5) y
 PPS = 60.0             # 가로: 초당 픽셀
 PAD_X = 56             # 음자리표 영역
 
+from playback.player import parse_meter
+
 # 다이어토닉 계단: C D E F G A B
 _STEP = {0: 0, 2: 1, 4: 2, 5: 3, 7: 4, 9: 5, 11: 6}
 _SHARP = {1: 0, 3: 1, 6: 3, 8: 4, 10: 5}
 
 BOTTOM_E4 = 4 * 7 + 2  # E4 = 오선 맨아래 줄
+_DIATONIC_SEMI = (0, 2, 4, 5, 7, 9, 11)
+
+
+def y_to_midi(y: float) -> int:
+    """오선보 y좌표를 가장 가까운 온음계 MIDI 번호로 역산."""
+    bottom_y = STAFF_TOP + 4 * LINE_GAP
+    d = round(BOTTOM_E4 + (bottom_y - y) / (LINE_GAP / 2))
+    octave, step = divmod(d, 7)
+    midi = (octave + 1) * 12 + _DIATONIC_SEMI[step]
+    return int(min(96, max(24, midi)))
 
 
 def diatonic(midi: int) -> tuple[int, bool]:
@@ -118,12 +130,16 @@ def _ledger_lines(canvas, x: float, y: float) -> None:
 
 
 def draw_barlines(
-    canvas, bpm: float, offset: float, t_end: float,
+    canvas, bpm: float, offset: float, t_end: float, meter: str = "4/4",
 ) -> None:
-    """4/4 마디선."""
+    """박자표 기준 마디선."""
     if bpm <= 0:
         return
-    bar = 4 * 60.0 / bpm
+    try:
+        num, denom = parse_meter(meter)
+    except ValueError:
+        num, denom = 4, 4
+    bar = num * (60.0 / bpm) * (4.0 / denom)
     t = offset
     top = STAFF_TOP
     bottom = STAFF_TOP + 4 * LINE_GAP

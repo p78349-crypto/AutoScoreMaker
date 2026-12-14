@@ -3,6 +3,7 @@
 import json
 import logging
 import queue
+import sys
 import threading
 import tkinter as tk
 from pathlib import Path
@@ -25,7 +26,11 @@ from ui.i18n import SUPPORTED_LANGUAGES, get_lang, set_lang, t as tr
 from ui.theme import THEMES, RoundedButton, apply_ttk_theme
 
 log = logging.getLogger(__name__)
-SETTINGS_FILE = Path(__file__).resolve().parent.parent / "settings.json"
+SETTINGS_FILE = (
+    Path(sys.executable).resolve().parent / "settings.json"
+    if getattr(sys, "frozen", False)
+    else Path(__file__).resolve().parent.parent / "settings.json"
+)
 
 AUDIO_TYPES = [
     ("음원 파일", "*.wav *.flac *.ogg *.mp3 *.m4a"),
@@ -34,7 +39,7 @@ AUDIO_TYPES = [
 
 
 class MainWindow:
-    """V0.2: 3단 메뉴 · 악기별 동시연주 · 5종 테마 · 15개국어."""
+    """V0.2: 3단 메뉴 · 악기별 합주 · 5종 테마 · 15개국어."""
 
     def __init__(self, root: tk.Tk):
         self.root = root
@@ -110,6 +115,7 @@ class MainWindow:
 
         b_sc = self._sub_bars["score"]
         self.btn_open = self._btn(b_sc, tr("btn_open"), self.open_audio, on=True, accent=True, width=96)
+        self.btn_new = self._btn(b_sc, tr("btn_new"), self.new_score, on=True, width=82)
         self.btn_proj = self._btn(b_sc, tr("btn_proj"), lambda: open_project(self), on=True, width=104)
         self.btn_quant = self._btn(b_sc, tr("btn_quant"), lambda: quantize_notes(self), on=False, width=96)
         self.btn_lyrics = self._btn(b_sc, tr("btn_lyrics"), self.extract_lyrics, on=False, width=92)
@@ -126,6 +132,7 @@ class MainWindow:
 
         b_da = self._sub_bars["dash"]
         self.btn_dash_open = self._btn(b_da, tr("btn_open"), self.open_audio, on=True, accent=True, width=96)
+        self.btn_dash_new = self._btn(b_da, tr("btn_new"), self.new_score, on=True, width=82)
         self.btn_dash_proj = self._btn(b_da, tr("btn_proj"), lambda: open_project(self), on=True, width=104)
 
         self.status = tk.StringVar(value=tr("status_init"))
@@ -146,6 +153,7 @@ class MainWindow:
         self.notebook.add(self.staff, text=tr("tab_staff"))
         self.ensemble = EnsemblePanel(self.notebook, self)
         self.notebook.add(self.ensemble, text=tr("tab_ensemble"))
+        self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed, add="+")
 
         cols = ("no", "start", "dur", "note", "conf", "lyric")
         tree = ttk.Treeview(tab_list, columns=cols, show="headings")
@@ -189,6 +197,20 @@ class MainWindow:
                 self.notebook.pack(fill="both", expand=True, padx=8, pady=4)
             if key == "ensemble":
                 self.notebook.select(3)
+                self.ensemble.canvas.focus_set()
+
+    def _on_tab_changed(self, _event=None) -> None:
+        selected = self.notebook.select()
+        if selected == str(self.roll):
+            self.roll.meter_var.set(self.roll.view.grid_meter)
+            self.roll.bpm_var.set(int(round(self.roll.view.grid_bpm or 120.0)))
+            self.roll.view.canvas.focus_set()
+        elif selected == str(self.staff):
+            self.staff.meter_var.set(self.roll.view.grid_meter)
+            self.staff.bpm_var.set(int(round(self.roll.view.grid_bpm or 120.0)))
+            self.staff.canvas.focus_set()
+        elif selected == str(self.ensemble):
+            self.ensemble.canvas.focus_set()
 
     def _update_dashboard(self) -> None:
         info = [
@@ -198,7 +220,7 @@ class MainWindow:
             "",
             "■ 주요 기능 안내",
             "  - [채보 · 편집]: 음원 분석, 피아노롤/오선보 편집, 가사 추출",
-            "  - [악기별 동시연주]: 모든 악기 트랙을 한눈에 보고 음소거(M)/솔로(S)로 동시 연주",
+            "  - [악기별 합주]: 악기 트랙을 보고 음소거(M)/솔로(S)로 미디 또는 원음 연주",
             "  - [내보내기 · 가사]: MIDI, MusicXML, 데이터셋, 프로젝트 저장",
         ]
         self.dash_text.configure(state="normal")
@@ -239,17 +261,26 @@ class MainWindow:
                     set_lang(str(d["language"]))
                 if d.get("theme") in THEMES:
                     self._theme_name = str(d["theme"])
-        except Exception:
-            pass
+        except (OSError, ValueError):
+            log.exception("설정 불러오기 실패")
 
-    def _save_settings(self) -> None:
+    def _save_settings(self) -> bool:
         try:
+            data = {}
+            if SETTINGS_FILE.is_file():
+                data = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+                if not isinstance(data, dict):
+                    raise ValueError("설정 파일 형식이 올바르지 않습니다.")
+            data.update({"language": get_lang(), "theme": self._theme_name})
             SETTINGS_FILE.write_text(
-                json.dumps({"language": get_lang(), "theme": self._theme_name}, ensure_ascii=False, indent=2),
+                json.dumps(data, ensure_ascii=False, indent=2),
                 encoding="utf-8",
             )
-        except Exception:
-            pass
+        except (OSError, ValueError) as exc:
+            log.exception("설정 저장 실패")
+            messagebox.showerror("설정 저장 실패", str(exc), parent=self.root)
+            return False
+        return True
 
     def _rebuild_theme_menu(self) -> None:
         self.theme_menu.delete(0, tk.END)
@@ -286,8 +317,10 @@ class MainWindow:
         self.btn_fs.config(text=tr("btn_fs"))
         self.btn_help.config(text=tr("btn_help"))
         self.btn_open.config(text=tr("btn_open"))
+        self.btn_new.config(text=tr("btn_new"))
         self.btn_proj.config(text=tr("btn_proj"))
         self.btn_dash_open.config(text=tr("btn_open"))
+        self.btn_dash_new.config(text=tr("btn_new"))
         self.btn_dash_proj.config(text=tr("btn_proj"))
         self.btn_quant.config(text=tr("btn_quant"))
         self.btn_lyrics.config(text=tr("btn_lyrics"))
@@ -309,6 +342,24 @@ class MainWindow:
             self.status.set(tr("status_init"))
 
     # ---------- 동작 ----------
+
+    def new_score(self) -> None:
+        """음원 없이 빈 악보(작곡용 프로젝트) 새로 시작."""
+        from datetime import datetime
+
+        if self.busy:
+            return
+        work = (
+            Path(__file__).resolve().parent.parent
+            / "projects" / f"score_{datetime.now():%Y%m%d_%H%M%S}"
+        )
+        work.mkdir(parents=True, exist_ok=True)
+        prj = Project(source="New Score", work_dir=str(work), bpm=120.0, notes=[])
+        self._on_done(prj)
+        self._switch_section("score")
+        self.notebook.select(1)
+        self.roll.view.canvas.focus_set()
+        self.status.set("새 악보 준비 완료 — 피아노롤 빈 곳을 더블클릭해 음표를 추가하세요")
 
     def open_audio(self) -> None:
         if self.busy:
@@ -382,8 +433,11 @@ class MainWindow:
         if not self.project:
             return
         self.project.notes = self.roll.get_notes()
+        if self.roll.view.grid_bpm > 0:
+            self.project.bpm = self.roll.view.grid_bpm
         self._show_notes()
         self.staff.refresh()
+        self.ensemble.sync_edited_project(self.project)
         self.status.set(
             f"수정됨 (음표 {len(self.project.notes)}개)"
             " — 프로젝트 저장 필요"
@@ -420,9 +474,47 @@ class MainWindow:
             log.exception("프로젝트 저장 실패")
             messagebox.showerror("저장 오류", str(e))
 
+    def _ask_lyrics_language(self) -> str | None | bool:
+        choices: list[tuple[str, str | None]] = [("자동 감지 (Auto)", None)]
+        for code, name in SUPPORTED_LANGUAGES:
+            w_code = "zh" if code.startswith("zh") else code
+            choices.append((f"{name} ({code})", w_code))
+        res: list[str | None | bool] = [False]
+        dlg = tk.Toplevel(self.root)
+        dlg.title("가사 추출 언어")
+        dlg.resizable(False, False)
+        dlg.transient(self.root)
+        dlg.grab_set()
+        colors = THEMES.get(self._theme_name, THEMES["다크"])
+        dlg.configure(bg=colors["bg"])
+        box = ttk.Frame(dlg, padding=14)
+        box.pack(fill="both", expand=True)
+        ttk.Label(box, text="노래의 가사 언어를 선택하세요:").pack(pady=(0, 8))
+        var = tk.StringVar(value=choices[0][0])
+        cb = ttk.Combobox(box, textvariable=var, values=[c[0] for c in choices], state="readonly", width=24)
+        cb.pack(pady=(0, 10))
+
+        def start() -> None:
+            sel = var.get()
+            res[0] = next((code for lbl, code in choices if lbl == sel), None)
+            dlg.destroy()
+
+        btn = RoundedButton(box, text="추출 시작", width=104, height=30, accent=True, command=start)
+        btn.apply_theme(colors, colors["bg"])
+        btn.pack()
+        dlg.update_idletasks()
+        x = self.root.winfo_rootx() + max(0, (self.root.winfo_width() - dlg.winfo_reqwidth()) // 2)
+        y = self.root.winfo_rooty() + max(0, (self.root.winfo_height() - dlg.winfo_reqheight()) // 2)
+        dlg.geometry(f"+{x}+{y}")
+        dlg.wait_window()
+        return res[0]
+
     def extract_lyrics(self) -> None:
         """Whisper 가사 추출 → 음표 정렬 (비동기)."""
         if not self.project:
+            return
+        lang = self._ask_lyrics_language()
+        if lang is False:
             return
         self.btn_lyrics.configure(state="disabled")
         self.lyrics.run(
@@ -430,12 +522,17 @@ class MainWindow:
             on_status=self.status.set,
             on_done=self._on_lyrics_done,
             on_error=self._on_lyrics_error,
+            language=lang,  # type: ignore[arg-type]
         )
 
     def _on_lyrics_done(self, count: int) -> None:
         self.btn_lyrics.configure(state="normal")
+        if self.project:
+            self.project.notes = self.roll.get_notes()
+            self.ensemble.sync_edited_project(self.project)
         self._show_notes()
         self.roll.ctrl.refresh()
+        self.staff.refresh()
         self.status.set(
             f"가사 정렬 완료: 음표 {count}개 — 프로젝트 저장 필요"
         )

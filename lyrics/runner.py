@@ -26,22 +26,23 @@ class LyricsRunner:
         on_status: Callable[[str], None],
         on_done: Callable[[int], None],
         on_error: Callable[[str], None],
+        language: str | None = None,
     ) -> None:
         if self.busy:
             return
         self.busy = True
         self.cb = (on_status, on_done, on_error)
         threading.Thread(
-            target=self._worker, args=(project,), daemon=True,
+            target=self._worker, args=(project, language), daemon=True,
         ).start()
         self.widget.after(150, self._poll)
 
-    def _worker(self, project: Project) -> None:
+    def _worker(self, project: Project, language: str | None = None) -> None:
         q = self.queue
         try:
             q.put(("msg", "Whisper 가사 추출 중 (수 분 소요)..."))
             words = transcriber.transcribe(
-                project.analysis_wav
+                project.analysis_wav, language=language,
             )
             words_path = str(
                 Path(project.work_dir) / "lyrics.json"

@@ -5,6 +5,7 @@ from tkinter import ttk
 
 from core.confidence import grade_color
 from models.note import Note, midi_to_name
+from playback.player import parse_meter
 
 RULER_H = 22
 GUTTER_W = 44
@@ -24,6 +25,7 @@ class PianoRollView:
         self.row_h = 12
         self.grid_bpm = 0.0        # 0이면 격자 미표시
         self.grid_offset = 0.0
+        self.grid_meter = "4/4"
 
         self.gutter = tk.Canvas(
             self.frame, width=GUTTER_W, height=height,
@@ -44,10 +46,12 @@ class PianoRollView:
 
     # ---------- 좌표 변환 ----------
 
-    def set_grid(self, bpm: float, offset: float) -> None:
+    def set_grid(self, bpm: float, offset: float, meter: str | None = None) -> None:
         """박자 격자 설정 (bpm<=0 이면 숨김)."""
         self.grid_bpm = max(0.0, bpm)
         self.grid_offset = offset
+        if meter:
+            self.grid_meter = meter
 
     def fit_range(self, notes: list[Note]) -> None:
         """노트 범위에 맞춰 표시 MIDI 범위·행 높이 조정."""
@@ -128,15 +132,19 @@ class PianoRollView:
             )
 
     def _draw_beats(self, t_end: float, h: int) -> None:
-        """비트 세로선 (4/4 가정: 4박마다 굵은 마디선)."""
+        """비트 세로선 (박자표 기준 마디선 굵게)."""
         if self.grid_bpm <= 0:
             return
         c = self.canvas
-        beat = 60.0 / self.grid_bpm
+        try:
+            num, denom = parse_meter(self.grid_meter)
+        except ValueError:
+            num, denom = 4, 4
+        beat = (60.0 / self.grid_bpm) * (4.0 / denom)
         t = self.grid_offset
         k = 0
         while t <= t_end:
-            bar = k % 4 == 0
+            bar = k % num == 0
             c.create_line(
                 self.x(t), RULER_H, self.x(t), h,
                 fill="#8aa8c8" if bar else "#c8d8e8",

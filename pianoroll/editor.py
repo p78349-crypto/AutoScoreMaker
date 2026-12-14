@@ -74,6 +74,40 @@ class NoteEditor:
             n.midi = midi
             n.name = midi_to_name(midi)
 
+    def add_note(
+        self, start: float, end: float, midi: int
+    ) -> Note:
+        """새 음표를 추가하고 시작 시각 순으로 정렬."""
+        m = int(min(127, max(0, midi)))
+        s = max(0.0, round(start, 3))
+        e = max(s + MIN_LEN, round(end, 3))
+        n = Note(
+            start=s, end=e, midi=m,
+            name=midi_to_name(m), confidence=1.0,
+        )
+        self.notes.append(n)
+        self.sort()
+        return n
+
+    def duplicate(self, sel: list[Note]) -> list[Note]:
+        """선택 음표들을 직후 위치에 복제."""
+        if not sel:
+            return []
+        s0 = min(n.start for n in sel)
+        e0 = max(n.end for n in sel)
+        shift = max(MIN_LEN, e0 - s0)
+        copies: list[Note] = []
+        for n in sel:
+            c = replace(
+                n,
+                start=round(n.start + shift, 3),
+                end=round(n.end + shift, 3),
+            )
+            self.notes.append(c)
+            copies.append(c)
+        self.sort()
+        return copies
+
     def delete(self, sel: list[Note]) -> None:
         dead = {id(n) for n in sel}
         self.notes = [

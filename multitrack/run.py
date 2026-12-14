@@ -5,7 +5,9 @@ r"""폴더 단위 멀티트랙 채보 실행기.
 """
 
 import logging
+import os
 import sys
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 sys.path.insert(
@@ -44,18 +46,28 @@ def run(folder: str) -> str:
 
     tracks = []
     manifest = []
-    for f, kind in found:
+    workers = max(1, min(len(found), os.cpu_count() or 1, 2))
+
+    def transcribe_one(item):
+        f, kind = item
         name = presets.label(f.name)
         print(f"[{kind}] {f.name} 채보 중...")
         work = out_dir / name
-        notes = stems.transcribe_stem(
-            str(f), str(work), kind
-        )
-        print(f"  → {len(notes)}개")
-        tracks.append((name, kind, notes))
-        manifest.append(
-            {"name": name, "kind": kind, "dir": name}
-        )
+        notes = stems.transcribe_stem(str(f), str(work), kind)
+        print(f"  → {name}: {len(notes)}개")
+        return name, kind, notes
+
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        futures = [
+            executor.submit(transcribe_one, item)
+            for item in found
+        ]
+        for future in as_completed(futures):
+            name, kind, notes = future.result()
+            tracks.append((name, kind, notes))
+            manifest.append(
+                {"name": name, "kind": kind, "dir": name}
+            )
 
     import json
 

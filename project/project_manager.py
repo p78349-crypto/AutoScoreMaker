@@ -13,6 +13,15 @@ log = logging.getLogger(__name__)
 VERSION = 1
 
 
+def source_signature(source: str) -> str:
+    path = Path(source)
+    try:
+        stat = path.stat()
+        return f"{stat.st_size}:{stat.st_mtime_ns}"
+    except OSError:
+        return ""
+
+
 def save(project: Project) -> str:
     """project.json + notes_clean.json 저장. 경로 반환."""
     work = Path(project.work_dir)
@@ -28,6 +37,7 @@ def save(project: Project) -> str:
     meta = {
         "version": VERSION,
         "source": project.source,
+        "source_signature": source_signature(project.source),
         "sample_rate": project.sample_rate,
         "bpm": project.bpm,
         "beat_offset": project.beat_offset,

@@ -30,18 +30,26 @@ def transcribe(
 
     model_path = model_size or config.resolve_model()
     device, compute = config.resolve_device()
-    language = language or config.LANGUAGE
+    lang = None if language in (None, "", "auto") else language
     log.info(
-        "Whisper 로드: %s (%s %s)",
-        model_path, device, compute,
+        "Whisper 로드: %s (%s %s, lang=%s)",
+        model_path, device, compute, lang or "auto",
     )
     model = WhisperModel(
         model_path, device=device, compute_type=compute,
     )
     audio = _load_audio_16k(wav)
-    segments, info = model.transcribe(
-        audio, word_timestamps=True, language=language,
-    )
+    try:
+        segments, info = model.transcribe(
+            audio, word_timestamps=True, language=lang,
+            vad_filter=True, condition_on_previous_text=False,
+        )
+    except Exception as exc:
+        log.warning("VAD 전사 실패, 기본 전사로 재시도: %s", exc)
+        segments, info = model.transcribe(
+            audio, word_timestamps=True, language=lang,
+            condition_on_previous_text=False,
+        )
     log.info(
         "언어 감지: %s (%.0f%%)",
         info.language, info.language_probability * 100,

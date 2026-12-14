@@ -39,12 +39,15 @@ class PianoRollController:
         c.bind("<Key-m>", self._merge)
         c.bind("<Up>", lambda e: self._semi(1))
         c.bind("<Down>", lambda e: self._semi(-1))
+        c.bind("<Left>", lambda e: self._move_x(-1))
+        c.bind("<Right>", lambda e: self._move_x(1))
         c.bind("<Control-Up>", lambda e: self._semi(12))
         c.bind("<Control-Down>", lambda e: self._semi(-12))
         c.bind("<Control-z>", self._undo)
+        c.bind("<Control-d>", self._duplicate)
         c.bind("<space>", self._play_original)
         c.bind("<Return>", self._play_tone)
-        c.bind("<Escape>", lambda e: player.stop())
+        c.bind("<Escape>", self._stop_playback)
         c.bind("<Key-r>", self._replace)
         c.bind(
             "<Control-MouseWheel>",
@@ -122,26 +125,52 @@ class PianoRollController:
             self._changed()
         self._drag = None
 
-    def _edit_lyric(self, event) -> None:
-        """더블클릭: 음표 가사 수정."""
+    def edit_note_lyric(self, note: Note, parent=None) -> bool:
+        """가사 입력 대화상자를 띄워 선택 음표의 가사를 수정."""
         from tkinter import simpledialog
 
-        cx, cy = self._coords(event)
-        note, _ = self.view.hit(cx, cy, self.editor.notes)
-        if note is None:
-            return
-        self._drag = None
         txt = simpledialog.askstring(
             "가사 수정",
             f"{note.name} ({note.start:.2f}s) 가사:",
             initialvalue=note.lyric,
-            parent=self.view.canvas,
+            parent=parent or self.view.canvas,
         )
         if txt is None or txt.strip() == note.lyric:
-            return
+            return False
         self.editor.snapshot()
         note.lyric = txt.strip()
         self._changed()
+        return True
+
+    def _edit_lyric(self, event) -> None:
+        """더블클릭: 음표 위면 가사 수정, 빈 곳이면 새 음표 추가."""
+        cx, cy = self._coords(event)
+        note, _ = self.view.hit(cx, cy, self.editor.notes)
+        if note is None:
+            self._add_note_at(cx, cy)
+            return
+        self._drag = None
+        self.edit_note_lyric(note, self.view.canvas)
+
+    def _add_note_at(self, cx: float, cy: float) -> None:
+        bpm = self.view.grid_bpm or 120.0
+        beat = 60.0 / bpm
+        step = beat / 4.0
+        t = round(self.view.time_at(cx) / step) * step
+        midi = self.view.midi_at(cy)
+        self.editor.snapshot()
+        n = self.editor.add_note(t, t + beat * 0.5, midi)
+        self.sel = [n]
+        self._changed()
+        player.play_tone(n.midi, 0.3)
+
+    def _duplicate(self, event=None) -> str:
+        if not self.sel:
+            return "break"
+        self.editor.snapshot()
+        self.sel = self.editor.duplicate(self.sel)
+        self._changed()
+        return "break"
 
     def _split_at(self, event) -> None:
         cx, cy = self._coords(event)
@@ -175,12 +204,28 @@ class PianoRollController:
         self.sel = [merged] if merged else []
         self._changed()
 
-    def _semi(self, dsemi: int) -> None:
+    def _semi(self, dsemi: int) -> str:
         if not self.sel:
-            return
+            return "break"
         self.editor.snapshot()
         self.editor.transpose(self.sel, dsemi)
         self._changed()
+        return "break"
+
+    def _move_x(self, direction: int) -> str:
+        if not self.sel:
+            return "break"
+        bpm = self.view.grid_bpm or 120.0
+        dt = direction * (60.0 / bpm / 4.0)
+        before = [(n.start, n.end) for n in self.sel]
+        self.editor.snapshot()
+        self.editor.move(self.sel, dt, 0)
+        if [(n.start, n.end) for n in self.sel] == before:
+            self.editor.drop_snapshot()
+            return "break"
+        self.editor.sort()
+        self._changed()
+        return "break"
 
     def _undo(self, event) -> None:
         if self.editor.undo():
@@ -194,6 +239,13 @@ class PianoRollController:
             panel.replace_selected()
 
     # ---------- 재생 ----------
+
+    def _stop_playback(self, event=None) -> None:
+        panel = getattr(self, "_panel", None)
+        if panel is not None and hasattr(panel, "_stop"):
+            panel._stop()
+        else:
+            player.stop()
 
     def _play_original(self, event=None) -> None:
         """Space: 선택 음표의 원본 가창 구간 재생."""
