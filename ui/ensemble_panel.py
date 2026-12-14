@@ -410,6 +410,7 @@ class EnsemblePanel(ttk.Frame):
             self.after_cancel(self._ph_job)
             self._ph_job = None
         self.canvas.delete("playhead")
+        self.redraw()
 
     def _tick_playhead(self, speed: float = 1.0) -> None:
         elapsed = time.monotonic() - self._wall
