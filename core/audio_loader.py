@@ -1,6 +1,7 @@
 """오디오 로드 · 모노 변환 · 16kHz 다운샘플 (저사양 최적화)."""
 
 import logging
+import os
 import shutil
 import subprocess
 import tempfile
@@ -48,13 +49,50 @@ def load_for_analysis(src: str, out_wav: str) -> int:
     return len(data)
 
 
+def _find_ffmpeg() -> str | None:
+    env_ff = os.environ.get("FFMPEG", "").strip()
+    if env_ff and Path(env_ff).is_file():
+        return env_ff
+    app_root = Path(__file__).resolve().parent.parent
+    candidates = (
+        app_root / "bin" / "ffmpeg.exe",
+        app_root / "ffmpeg" / "bin" / "ffmpeg.exe",
+        app_root / "ffmpeg" / "ffmpeg-8.1-full_build" / "bin" / "ffmpeg.exe",
+        app_root.parent / "video translator.gemma4" / "ffmpeg" / "ffmpeg-8.1-full_build" / "bin" / "ffmpeg.exe",
+    )
+    for c in candidates:
+        if c.is_file():
+            return str(c)
+    return shutil.which("ffmpeg")
+
+
+def _load_via_pyav(path: Path):
+    import av
+
+    container = av.open(str(path))
+    stream = container.streams.audio[0]
+    resampler = av.AudioResampler(format="fltp", layout="mono", rate=ANALYSIS_SR)
+    chunks = []
+    for frame in container.decode(stream):
+        for res in resampler.resample(frame):
+            chunks.append(res.to_ndarray().reshape(-1))
+    container.close()
+    if not chunks:
+        return np.zeros(0, dtype=np.float32), ANALYSIS_SR
+    return np.concatenate(chunks).astype(np.float32, copy=False), ANALYSIS_SR
+
+
 def _load_via_ffmpeg(path: Path):
-    """mp3/m4a 등은 ffmpeg로 WAV 변환 후 로드."""
-    ffmpeg = shutil.which("ffmpeg")
+    """mp3/m4a 등은 로컬 ffmpeg 또는 PyAV로 변환 후 로드."""
+    ffmpeg = _find_ffmpeg()
     if not ffmpeg:
+        try:
+            return _load_via_pyav(path)
+        except Exception:
+            pass
         raise RuntimeError(
             f"{path.suffix} 형식은 ffmpeg 필요 (미설치). "
-            "WAV/FLAC/OGG를 사용하세요."
+            "WAV/FLAC/OGG를 사용하거나 bin/ffmpeg.exe를 배치하세요."
         )
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td) / "tmp.wav"
