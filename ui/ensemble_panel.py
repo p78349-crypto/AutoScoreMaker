@@ -46,6 +46,7 @@ class EnsemblePanel(ttk.Frame):
         self._ph_job = None
         self._t0 = 0.0
         self._seek_t0 = 0.0
+        self._cur_t = 0.0
         self._dur = 0.0
         self._wall = 0.0
         self._base_bpm = 120.0
@@ -491,6 +492,5 @@ class EnsemblePanel(ttk.Frame):
                     self.canvas.create_rectangle(nx0, ny, nx1, ny + 6, fill=col, outline="")
                     self._note_hits.append((n, nx0 - 2, ny - 4, nx1 + 2, ny + 10))
 
-        if self._seek_t0 > 0:
-            sx = pad_x + self._seek_t0 * self._px_per_sec
-            self.canvas.create_line(sx, 0, sx, total_h, fill=c["accent"], width=2, dash=(4, 2))
+        sx = pad_x + self._seek_t0 * self._px_per_sec
+        self.canvas.create_line(sx, 0, sx, total_h, fill=c["accent"], width=2, dash=(4, 2))
