@@ -69,6 +69,7 @@ class EnsemblePanel(ttk.Frame):
         for b in self._buttons:
             b.apply_theme(colors, colors["bg"])
         self.canvas.configure(bg=colors["input"])
+        self._rebuild_controls()
         self.redraw()
 
     def apply_language(self) -> None:
@@ -82,6 +83,7 @@ class EnsemblePanel(ttk.Frame):
     def toggle_view_mode(self) -> None:
         self._staff_mode = not self._staff_mode
         self.btn_mode.config(text=tr("ens_mode_roll" if self._staff_mode else "ens_mode_staff"))
+        self._rebuild_controls()
         self.redraw()
 
     def add_track_file(self) -> None:
@@ -121,17 +123,23 @@ class EnsemblePanel(ttk.Frame):
     def _rebuild_controls(self) -> None:
         for child in self.ctrl_frame.winfo_children():
             child.destroy()
+        row_h = 88 if self._staff_mode else 56
+        top_pad = tk.Frame(self.ctrl_frame, height=22, bg=self._colors["bg"])
+        top_pad.pack(fill="x")
         for t in self._tracks:
-            row = ttk.Frame(self.ctrl_frame)
-            row.pack(fill="x", pady=4)
-            ttk.Label(row, text=f"{t.name} ({len(t.notes)})", width=16).pack(side="left")
-            m_btn = RoundedButton(row, text="M", width=28, height=24, command=lambda trk=t: self._toggle_mute(trk))
+            row = ttk.Frame(self.ctrl_frame, height=row_h)
+            row.pack_propagate(False)
+            row.pack(fill="x")
+            inner = ttk.Frame(row)
+            inner.pack(anchor="w", pady=6)
+            ttk.Label(inner, text=f"{t.name} ({len(t.notes)})", width=16).pack(side="left")
+            m_btn = RoundedButton(inner, text="M", width=28, height=24, command=lambda trk=t: self._toggle_mute(trk))
             m_btn.apply_theme(self._colors, self._colors["bg"])
             m_btn.pack(side="left", padx=2)
-            s_btn = RoundedButton(row, text="S", width=28, height=24, command=lambda trk=t: self._solo(trk))
+            s_btn = RoundedButton(inner, text="S", width=28, height=24, command=lambda trk=t: self._solo(trk))
             s_btn.apply_theme(self._colors, self._colors["bg"])
             s_btn.pack(side="left", padx=2)
-            x_btn = RoundedButton(row, text="X", width=28, height=24, command=lambda trk=t: self._remove_track(trk))
+            x_btn = RoundedButton(inner, text="X", width=28, height=24, command=lambda trk=t: self._remove_track(trk))
             x_btn.apply_theme(self._colors, self._colors["bg"])
             x_btn.pack(side="left", padx=2)
             t._ui_mute_btn = m_btn  # type: ignore[attr-defined]
@@ -200,9 +208,11 @@ class EnsemblePanel(ttk.Frame):
             self.canvas.create_line(x, 0, x, total_h, fill=c["border"], dash=(2, 4))
             self.canvas.create_text(x + 4, 6, text=f"{sec}s", fill=c["muted"], anchor="nw", font=("Malgun Gothic", 7))
 
+        palette = list(TRACK_COLORS.values())
         for idx, t in enumerate(self._tracks):
             y0 = 22 + idx * row_h
-            col = c["muted"] if t.mute else TRACK_COLORS.get(t.name.lower(), c["accent"])
+            fallback_col = palette[idx % len(palette)]
+            col = c["muted"] if t.mute else TRACK_COLORS.get(t.name.lower(), fallback_col)
             self.canvas.create_rectangle(4, y0, total_w - 4, y0 + row_h - 8, outline=c["border"], fill=c["panel"])
             self.canvas.create_text(10, y0 + 4, text=t.name, fill=c["fg"], anchor="nw", font=("Malgun Gothic", 8, "bold"))
             if self._staff_mode:
