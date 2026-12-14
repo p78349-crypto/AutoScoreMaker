@@ -160,83 +160,35 @@ class EnsemblePanel(ttk.Frame):
         self._rebuild_controls()
         self.redraw()
 
-    def _prompt_instrument(self, guessed: str) -> tuple[str, str] | None:
-        c = self._colors
-        choices = [
-            ("vocals", "보컬 (Vocals)"),
-            ("piano", "피아노 (Piano)"),
-            ("guitar", "기타 (Guitar)"),
-            ("bass", "베이스 (Bass)"),
-            ("drum", "드럼 (Drums)"),
-            ("synth", "신스/기타음 (Synth)"),
-        ]
-        dlg = tk.Toplevel(self)
-        dlg.title("악기 선택")
-        dlg.geometry("280x270")
-        dlg.resizable(False, False)
-        dlg.configure(bg=c["bg"])
-        dlg.transient(self.winfo_toplevel())
-        dlg.grab_set()
-
-        tk.Label(dlg, text="이 트랙의 악기 종류를 선택하세요:", bg=c["bg"], fg=c["fg"],
-                 font=("Malgun Gothic", 9, "bold")).pack(anchor="w", padx=14, pady=(12, 6))
-        var = tk.StringVar(value=guessed)
-        for val, lbl in choices:
-            tk.Radiobutton(
-                dlg, text=lbl, value=val, variable=var,
-                bg=c["bg"], fg=c["fg"], selectcolor=c["panel"],
-                activebackground=c["bg"], activeforeground=c["fg"],
-                font=("Malgun Gothic", 9),
-            ).pack(anchor="w", padx=18, pady=2)
-
-        res: dict[str, tuple[str, str] | None] = {"val": None}
-        labels_map = {v: l.split(" ")[0] for v, l in choices}
-
-        def confirm():
-            v = var.get()
-            res["val"] = (v, labels_map.get(v, v))
-            dlg.destroy()
-
-        btn_row = tk.Frame(dlg, bg=c["bg"])
-        btn_row.pack(fill="x", padx=14, pady=(10, 10))
-        ok_b = RoundedButton(btn_row, text="확인", width=96, height=28, accent=True, command=confirm)
-        ok_b.apply_theme(c, c["bg"])
-        ok_b.pack(side="left", padx=(0, 8))
-        ca_b = RoundedButton(btn_row, text="취소", width=84, height=28, command=dlg.destroy)
-        ca_b.apply_theme(c, c["bg"])
-        ca_b.pack(side="left")
-
-        dlg.wait_window()
-        return res["val"]
-
     def add_track_file(self) -> None:
-        path = filedialog.askopenfilename(
+        paths = filedialog.askopenfilenames(
             filetypes=[("Audio/MIDI", "*.wav *.mp3 *.flac *.ogg *.mid"), ("All files", "*.*")]
         )
-        if not path:
+        if not paths:
             return
         from pathlib import Path
         from core import pipeline
 
-        p = Path(path)
-        tmp_trk = Track(name=p.stem, kind="melodic", work_dir=".", notes=[])
-        guessed = self._guess_timbre(tmp_trk)
-        picked = self._prompt_instrument(guessed)
-        if picked is None:
-            return
-        tim, short_label = picked
-
-        short_prefix = p.stem if len(p.stem) <= 14 else p.stem[:14] + "…"
-        work = str(p.with_suffix("")) + f"_track_{len(self._tracks) + 1}"
-        prj = pipeline.analyze(str(p), work)
-        trk = Track(
-            name=f"[{short_label}] {short_prefix}",
-            kind="drum" if tim == "drum" else "melodic",
-            work_dir=work,
-            notes=list(prj.notes),
-        )
-        trk._timbre = tim  # type: ignore[attr-defined]
-        self._tracks.append(trk)
+        for path in paths:
+            p = Path(path)
+            tmp_trk = Track(name=p.stem, kind="melodic", work_dir=".", notes=[])
+            tim = self._guess_timbre(tmp_trk)
+            short_label = _TIMBRE_LABELS.get(tim, tim)
+            short_prefix = p.stem if len(p.stem) <= 14 else p.stem[:14] + "…"
+            work = str(p.with_suffix("")) + f"_track_{len(self._tracks) + 1}"
+            prj = pipeline.analyze(str(p), work)
+            if not self._tracks:
+                self._base_bpm = float(getattr(prj, "bpm", 120.0) or 120.0)
+                self._bpm = self._base_bpm
+                self.bpm_var.set(int(round(self._bpm)))
+            trk = Track(
+                name=f"[{short_label}] {short_prefix}",
+                kind="drum" if tim == "drum" else "melodic",
+                work_dir=work,
+                notes=list(prj.notes),
+            )
+            trk._timbre = tim  # type: ignore[attr-defined]
+            self._tracks.append(trk)
         self._rebuild_controls()
         self.redraw()
 
@@ -332,6 +284,12 @@ class EnsemblePanel(ttk.Frame):
 
     def _set_timbre(self, trk: Track, timbre: str) -> None:
         trk._timbre = timbre  # type: ignore[attr-defined]
+        trk.kind = "drum" if timbre == "drum" else "melodic"
+        lbl = _TIMBRE_LABELS.get(timbre, timbre)
+        if trk.name.startswith("[") and "] " in trk.name:
+            rest = trk.name.split("] ", 1)[1]
+            trk.name = f"[{lbl}] {rest}"
+        self._rebuild_controls()
         self.redraw()
 
     def _on_canvas_click(self, event) -> None:
