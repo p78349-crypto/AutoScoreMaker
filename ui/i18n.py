@@ -37,6 +37,7 @@ PACKS: dict[str, dict[str, str]] = {
         "tab_list": "노트 목록", "tab_roll": "피아노롤", "tab_staff": "오선보", "tab_ensemble": "악기별 동시연주",
         "col_start": "시작(s)", "col_dur": "길이(s)", "col_note": "음", "col_conf": "신뢰도", "col_lyric": "가사",
         "ens_play": "▶ 동시 연주", "ens_stop": "■ 정지", "ens_add": "+ 악기 추가", "ens_load": "멀티트랙 폴더 열기",
+        "ens_mode_roll": "피아노롤 보기", "ens_mode_staff": "오선보 보기",
         "ens_empty": "음원을 분석하거나 멀티트랙 폴더를 열면 악기별 악보가 표시됩니다.",
     },
     "en": {
@@ -66,6 +67,7 @@ PACKS: dict[str, dict[str, str]] = {
         "tab_list": "Note List", "tab_roll": "Piano Roll", "tab_staff": "Staff", "tab_ensemble": "Multi-Instrument",
         "col_start": "Start(s)", "col_dur": "Dur(s)", "col_note": "Note", "col_conf": "Conf.", "col_lyric": "Lyric",
         "ens_play": "▶ Play Mix", "ens_stop": "■ Stop", "ens_add": "+ Add Track", "ens_load": "Open Multitrack Folder",
+        "ens_mode_roll": "Piano Roll View", "ens_mode_staff": "Staff Score View",
         "ens_empty": "Analyze audio or open a multitrack folder to view instrument tracks.",
     },
     "ja": {

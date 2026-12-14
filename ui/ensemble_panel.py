@@ -7,6 +7,7 @@ from tkinter import filedialog, ttk
 
 from multitrack.session import Session, Track
 from playback import player
+from staffview.render import BOTTOM_E4, diatonic
 from ui.i18n import t as tr
 from ui.theme import THEMES, RoundedButton
 
@@ -34,6 +35,7 @@ class EnsemblePanel(ttk.Frame):
         self._dur = 0.0
         self._wall = 0.0
         self._px_per_sec = 70.0
+        self._staff_mode = True
 
         bar = ttk.Frame(self, padding=(6, 4))
         bar.pack(fill="x")
@@ -44,16 +46,20 @@ class EnsemblePanel(ttk.Frame):
         self.btn_add = RoundedButton(bar, text=tr("ens_add"), width=110, height=28, command=self.add_track_file)
         self.btn_add.pack(side="left", padx=(0, 6))
         self.btn_load = RoundedButton(bar, text=tr("ens_load"), width=156, height=28, command=self.open_folder)
-        self.btn_load.pack(side="left")
-        self._buttons.extend([self.btn_play, self.btn_stop, self.btn_add, self.btn_load])
+        self.btn_load.pack(side="left", padx=(0, 6))
+        self.btn_mode = RoundedButton(bar, text=tr("ens_mode_roll"), width=116, height=28, command=self.toggle_view_mode)
+        self.btn_mode.pack(side="left")
+        self._buttons.extend([self.btn_play, self.btn_stop, self.btn_add, self.btn_load, self.btn_mode])
 
         body = ttk.Frame(self)
         body.pack(fill="both", expand=True)
         self.ctrl_frame = ttk.Frame(body, width=180)
         self.ctrl_frame.pack(side="left", fill="y", padx=(4, 4))
         self.canvas = tk.Canvas(body, bg=self._colors["input"], highlightthickness=0)
+        vsb = ttk.Scrollbar(body, orient="vertical", command=self.canvas.yview)
         hsb = ttk.Scrollbar(body, orient="horizontal", command=self.canvas.xview)
-        self.canvas.configure(xscrollcommand=hsb.set)
+        self.canvas.configure(yscrollcommand=vsb.set, xscrollcommand=hsb.set)
+        vsb.pack(side="right", fill="y")
         hsb.pack(side="bottom", fill="x")
         self.canvas.pack(side="left", fill="both", expand=True)
         self.redraw()
@@ -70,6 +76,12 @@ class EnsemblePanel(ttk.Frame):
         self.btn_stop.config(text=tr("ens_stop"))
         self.btn_add.config(text=tr("ens_add"))
         self.btn_load.config(text=tr("ens_load"))
+        self.btn_mode.config(text=tr("ens_mode_roll" if self._staff_mode else "ens_mode_staff"))
+        self.redraw()
+
+    def toggle_view_mode(self) -> None:
+        self._staff_mode = not self._staff_mode
+        self.btn_mode.config(text=tr("ens_mode_roll" if self._staff_mode else "ens_mode_staff"))
         self.redraw()
 
     def add_track_file(self) -> None:
@@ -154,9 +166,11 @@ class EnsemblePanel(ttk.Frame):
             self.canvas.delete("playhead")
             self._ph_job = None
             return
-        x = 12 + (self._t0 + elapsed) * self._px_per_sec
+        pad_x = 56 if self._staff_mode else 12
+        row_h = 88 if self._staff_mode else 56
+        x = pad_x + (self._t0 + elapsed) * self._px_per_sec
         self.canvas.delete("playhead")
-        self.canvas.create_line(x, 0, x, max(240, len(self._tracks) * 56 + 20), fill="#EF4444", width=2, tags="playhead")
+        self.canvas.create_line(x, 0, x, max(240, len(self._tracks) * row_h + 28), fill="#EF4444", width=2, tags="playhead")
         self._ph_job = self.after(50, self._tick_playhead)
 
     def redraw(self) -> None:
@@ -166,22 +180,41 @@ class EnsemblePanel(ttk.Frame):
             self.canvas.create_text(220, 110, text=tr("ens_empty"), fill=c["muted"], font=("Malgun Gothic", 9))
             return
         max_t = max((n.end for t in self._tracks for n in t.notes), default=10.0)
-        total_w = max(600, int(max_t * self._px_per_sec) + 40)
-        total_h = max(240, len(self._tracks) * 56 + 24)
+        pad_x = 56 if self._staff_mode else 12
+        row_h = 88 if self._staff_mode else 56
+        total_w = max(640, int(max_t * self._px_per_sec) + pad_x + 40)
+        total_h = max(240, len(self._tracks) * row_h + 28)
         self.canvas.configure(scrollregion=(0, 0, total_w, total_h))
 
         for sec in range(0, int(max_t) + 2, 2):
-            x = 12 + sec * self._px_per_sec
+            x = pad_x + sec * self._px_per_sec
             self.canvas.create_line(x, 0, x, total_h, fill=c["border"], dash=(2, 4))
-            self.canvas.create_text(x + 4, 8, text=f"{sec}s", fill=c["muted"], anchor="nw", font=("Malgun Gothic", 7))
+            self.canvas.create_text(x + 4, 6, text=f"{sec}s", fill=c["muted"], anchor="nw", font=("Malgun Gothic", 7))
 
         for idx, t in enumerate(self._tracks):
-            y0 = 22 + idx * 56
+            y0 = 22 + idx * row_h
             col = c["muted"] if t.mute else TRACK_COLORS.get(t.name.lower(), c["accent"])
-            self.canvas.create_rectangle(4, y0, total_w - 4, y0 + 48, outline=c["border"], fill=c["panel"])
-            self.canvas.create_text(10, y0 + 6, text=t.name, fill=c["fg"], anchor="nw", font=("Malgun Gothic", 8, "bold"))
-            for n in t.notes:
-                nx0 = 12 + n.start * self._px_per_sec
-                nx1 = max(nx0 + 4, 12 + n.end * self._px_per_sec)
-                ny = y0 + 42 - max(6, min(32, int((n.midi - 36) * 0.6)))
-                self.canvas.create_rectangle(nx0, ny, nx1, ny + 6, fill=col, outline="")
+            self.canvas.create_rectangle(4, y0, total_w - 4, y0 + row_h - 8, outline=c["border"], fill=c["panel"])
+            self.canvas.create_text(10, y0 + 4, text=t.name, fill=c["fg"], anchor="nw", font=("Malgun Gothic", 8, "bold"))
+            if self._staff_mode:
+                gap = 7
+                staff_top = y0 + 24
+                for line_i in range(5):
+                    ly = staff_top + line_i * gap
+                    self.canvas.create_line(10, ly, total_w - 8, ly, fill=c["muted"])
+                self.canvas.create_text(24, staff_top + 2 * gap, text="\U0001d11e", font=("Segoe UI Symbol", 22), fill=c["fg"])
+                bottom_y = staff_top + 4 * gap
+                for n in t.notes:
+                    nx = pad_x + n.start * self._px_per_sec
+                    d, sharp = diatonic(n.midi)
+                    ny = max(y0 + 10, min(y0 + row_h - 14, bottom_y - (d - BOTTOM_E4) * (gap / 2)))
+                    self.canvas.create_oval(nx - 4, ny - 3, nx + 4, ny + 3, fill=col, outline=col)
+                    self.canvas.create_line(nx + 4, ny, nx + 4, ny - 16, fill=col, width=1.5)
+                    if sharp:
+                        self.canvas.create_text(nx - 8, ny, text="#", fill=col, font=("Malgun Gothic", 7))
+            else:
+                for n in t.notes:
+                    nx0 = pad_x + n.start * self._px_per_sec
+                    nx1 = max(nx0 + 4, pad_x + n.end * self._px_per_sec)
+                    ny = y0 + 42 - max(6, min(32, int((n.midi - 36) * 0.6)))
+                    self.canvas.create_rectangle(nx0, ny, nx1, ny + 6, fill=col, outline="")
