@@ -438,10 +438,23 @@ class EnsemblePanel(ttk.Frame):
                 nt._timbre = getattr(t, "_timbre", "piano")  # type: ignore[attr-defined]
                 scaled.append(nt)
             if path.lower().endswith(".html"):
-                export_score_html(
-                    scaled, path, bpm=self._bpm * sp, meter=self.meter_var.get(),
+                from tkinter import messagebox
+
+                choice = messagebox.askyesnocancel(
+                    "웹 악보 분할",
+                    "긴 악보를 8마디 단위 파일(p01, p02...)로 분할 저장할까요?\n\n"
+                    "예: 여러 HTML 파일로 분할 저장\n"
+                    "아니요: 1개 파일에 8마디씩 자동 줄바꿈 저장",
+                    parent=self,
                 )
-                webbrowser.open(Path(path).resolve().as_uri())
+                if choice is None:
+                    return
+                outs = export_score_html(
+                    scaled, path, bpm=self._bpm * sp, meter=self.meter_var.get(),
+                    measures_per_page=8, split_files=bool(choice),
+                )
+                if outs:
+                    webbrowser.open(Path(outs[0]).resolve().as_uri())
             else:
                 export_multi(scaled, path, self._bpm * sp)
 
