@@ -394,6 +394,12 @@ class EnsemblePanel(ttk.Frame):
         x = pad_x + (self._t0 + elapsed * speed) * self._px_per_sec
         self.canvas.delete("playhead")
         self.canvas.create_line(x, 0, x, max(240, len(self._tracks) * row_h + 28), fill="#EF4444", width=2, tags="playhead")
+        cw = max(1, self.canvas.winfo_width())
+        sr = str(self.canvas.cget("scrollregion")).split()
+        total_w = float(sr[2]) if len(sr) >= 4 else 1.0
+        if total_w > cw:
+            frac = max(0.0, min(1.0, (x - cw * 0.5) / total_w))
+            self.canvas.xview_moveto(frac)
         self._ph_job = self.after(50, lambda: self._tick_playhead(speed))
 
     def redraw(self) -> None:
