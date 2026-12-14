@@ -21,6 +21,13 @@ TRACK_COLORS = {
 }
 
 
+_NOTE_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+
+
+def _midi_name(midi: int) -> str:
+    return f"{_NOTE_NAMES[midi % 12]}{midi // 12 - 1}"
+
+
 class EnsemblePanel(ttk.Frame):
     """모든 악기 트랙을 세로로 정렬 표시하고 동시 연주(Mute/Solo)를 제어한다."""
 
@@ -35,9 +42,12 @@ class EnsemblePanel(ttk.Frame):
         self._seek_t0 = 0.0
         self._dur = 0.0
         self._wall = 0.0
+        self._base_bpm = 120.0
         self._bpm = 120.0
         self._px_per_sec = 70.0
         self._staff_mode = True
+        self._note_hits: list[tuple] = []
+        self._drag_state: dict | None = None
 
         bar = ttk.Frame(self, padding=(6, 4))
         bar.pack(fill="x")
@@ -65,6 +75,15 @@ class EnsemblePanel(ttk.Frame):
         self.meter_combo.bind("<<ComboboxSelected>>", lambda _e: self.redraw())
         self.meter_combo.pack(side="left", padx=(0, 4))
 
+        ttk.Label(bar, text="BPM").pack(side="left", padx=(2, 2))
+        self.bpm_var = tk.IntVar(value=120)
+        self.bpm_spin = ttk.Spinbox(
+            bar, from_=40, to=240, increment=5, width=4,
+            textvariable=self.bpm_var, command=self._on_bpm_changed,
+        )
+        self.bpm_spin.bind("<Return>", lambda _e: self._on_bpm_changed())
+        self.bpm_spin.pack(side="left", padx=(0, 4))
+
         self.btn_add = RoundedButton(bar, text=tr("ens_add"), width=90, height=28, command=self.add_track_file)
         self.btn_add.pack(side="left", padx=(0, 4))
         self.btn_load = RoundedButton(bar, text=tr("ens_load"), width=124, height=28, command=self.open_folder)
@@ -91,6 +110,8 @@ class EnsemblePanel(ttk.Frame):
         hsb.pack(side="bottom", fill="x")
         self.canvas.pack(side="left", fill="both", expand=True)
         self.canvas.bind("<Button-1>", self._on_canvas_click)
+        self.canvas.bind("<B1-Motion>", self._on_canvas_drag)
+        self.canvas.bind("<ButtonRelease-1>", self._on_canvas_release)
         self.redraw()
 
     def apply_theme(self, colors: dict[str, str]) -> None:
@@ -114,9 +135,18 @@ class EnsemblePanel(ttk.Frame):
     def _speed(self) -> float:
         raw = self.speed_var.get().split()[0].rstrip("x")
         try:
-            return max(0.25, min(4.0, float(raw)))
+            mult = max(0.25, min(4.0, float(raw)))
         except ValueError:
-            return 1.0
+            mult = 1.0
+        bpm_ratio = max(40.0, float(self._bpm)) / max(40.0, float(self._base_bpm))
+        return max(0.25, min(4.0, mult * bpm_ratio))
+
+    def _on_bpm_changed(self) -> None:
+        try:
+            self._bpm = float(max(40, min(240, int(self.bpm_var.get()))))
+        except (ValueError, tk.TclError):
+            pass
+        self.redraw()
 
     def toggle_view_mode(self) -> None:
         self._staff_mode = not self._staff_mode
@@ -145,7 +175,9 @@ class EnsemblePanel(ttk.Frame):
     def set_single_project(self, project) -> None:
         if not project or not getattr(project, "notes", None):
             return
-        self._bpm = float(getattr(project, "bpm", 120.0) or 120.0)
+        self._base_bpm = float(getattr(project, "bpm", 120.0) or 120.0)
+        self._bpm = self._base_bpm
+        self.bpm_var.set(int(round(self._bpm)))
         self._seek_t0 = 0.0
         self._tracks = [Track(name="Main / Vocals", kind="melodic", work_dir=project.work_dir, notes=list(project.notes))]
         self._rebuild_controls()
@@ -156,7 +188,9 @@ class EnsemblePanel(ttk.Frame):
         if not folder:
             return
         sess = Session(folder)
-        self._bpm = float(getattr(sess, "bpm", 120.0) or 120.0)
+        self._base_bpm = float(getattr(sess, "bpm", 120.0) or 120.0)
+        self._bpm = self._base_bpm
+        self.bpm_var.set(int(round(self._bpm)))
         self._seek_t0 = 0.0
         self._tracks = list(sess.tracks)
         self._rebuild_controls()
@@ -231,10 +265,37 @@ class EnsemblePanel(ttk.Frame):
         self.redraw()
 
     def _on_canvas_click(self, event) -> None:
-        pad_x = 56 if self._staff_mode else 12
         cx = self.canvas.canvasx(event.x)
+        cy = self.canvas.canvasy(event.y)
+        for note, x0, y0, x1, y1 in self._note_hits:
+            if x0 <= cx <= x1 and y0 <= cy <= y1:
+                self._drag_state = {
+                    "note": note, "start_y": cy, "orig_midi": note.midi, "changed": False,
+                }
+                player.play_tone(note.midi, 0.25)
+                return
+        self._drag_state = None
+        pad_x = 56 if self._staff_mode else 12
         self._seek_t0 = max(0.0, (cx - pad_x) / self._px_per_sec)
         self.redraw()
+
+    def _on_canvas_drag(self, event) -> None:
+        if not self._drag_state:
+            return
+        cy = self.canvas.canvasy(event.y)
+        dy = cy - self._drag_state["start_y"]
+        new_midi = max(24, min(96, int(self._drag_state["orig_midi"] - round(dy / 4.0))))
+        note = self._drag_state["note"]
+        if new_midi != note.midi:
+            note.midi = new_midi
+            note.name = _midi_name(new_midi)
+            self._drag_state["changed"] = True
+            self.redraw()
+
+    def _on_canvas_release(self, _event) -> None:
+        if self._drag_state and self._drag_state.get("changed"):
+            player.play_tone(self._drag_state["note"].midi, 0.3)
+        self._drag_state = None
 
     def _remove_track(self, trk: Track) -> None:
         self.stop()
@@ -337,6 +398,7 @@ class EnsemblePanel(ttk.Frame):
 
     def redraw(self) -> None:
         self.canvas.delete("all")
+        self._note_hits.clear()
         c = self._colors
         if not self._tracks:
             self.canvas.create_text(220, 110, text=tr("ens_empty"), fill=c["muted"], font=("Malgun Gothic", 9))
@@ -383,6 +445,7 @@ class EnsemblePanel(ttk.Frame):
                     ny = max(y0 + 10, min(y0 + row_h - 14, bottom_y - (d - base_diatonic) * (gap / 2)))
                     self.canvas.create_oval(nx - 4, ny - 3, nx + 4, ny + 3, fill=col, outline=col)
                     self.canvas.create_line(nx + 4, ny, nx + 4, ny - 16, fill=col, width=1.5)
+                    self._note_hits.append((n, nx - 7, ny - 18, nx + 7, ny + 6))
                     if sharp:
                         self.canvas.create_text(nx - 8, ny, text="#", fill=col, font=("Malgun Gothic", 7))
             else:
@@ -391,6 +454,7 @@ class EnsemblePanel(ttk.Frame):
                     nx1 = max(nx0 + 4, pad_x + n.end * self._px_per_sec)
                     ny = y0 + 42 - max(6, min(32, int((n.midi - 36) * 0.6)))
                     self.canvas.create_rectangle(nx0, ny, nx1, ny + 6, fill=col, outline="")
+                    self._note_hits.append((n, nx0 - 2, ny - 4, nx1 + 2, ny + 10))
 
         if self._seek_t0 > 0:
             sx = pad_x + self._seek_t0 * self._px_per_sec
