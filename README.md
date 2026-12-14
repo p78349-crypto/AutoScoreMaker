@@ -9,7 +9,7 @@ A lightweight Windows Python + Rust + Go AI music transcription, multi-instrumen
 - **Audio-to-Score Transcription**: Extracts pitch (`F0`), note boundaries, tempo/BPM, and confidence grades using the Rust `asm_engine` + Python refiner.
 - **Multi-Instrument Display & Simultaneous Playback**: View all instrument tracks (Vocals, Piano, Guitar, Bass, Drums) stacked in `Ensemble` view with Mute (`M`), Solo (`S`), and synchronized mix playback.
 - **Piano Roll, Staff View & Lyrics Alignment**: Edit notes visually, quantize (`1/16`), align Whisper lyrics (`faster-whisper`), and export **MIDI**, **MusicXML**, or datasets.
-- **3-Tier Word/Excel UI**: `1024×768` compatible, `F11` full screen, **15 languages**, **5 themes**, **8px rounded buttons**, and windowless `Start_GUI.vbs` launcher.
+- **Three-Panel Layout**: `1024×768` compatible, `F11` full screen, **15 languages**, **5 themes**, **8px rounded buttons**, and windowless `Start_GUI.vbs` launcher.
 
 ## Quick Start
 
