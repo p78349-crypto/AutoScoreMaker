@@ -220,10 +220,11 @@ class EnsemblePanel(ttk.Frame):
             return
         tim, short_label = picked
 
+        short_prefix = p.stem if len(p.stem) <= 14 else p.stem[:14] + "…"
         work = str(p.with_suffix("")) + f"_track_{len(self._tracks) + 1}"
         prj = pipeline.analyze(str(p), work)
         trk = Track(
-            name=short_label,
+            name=f"[{short_label}] {short_prefix}",
             kind="drum" if tim == "drum" else "melodic",
             work_dir=work,
             notes=list(prj.notes),
