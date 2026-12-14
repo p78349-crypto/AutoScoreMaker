@@ -132,6 +132,9 @@ class PianoRollPanel(ttk.Frame):
             return
         ReviewWizard(self, self.ctrl)
 
+    def set_track_name(self, name: str) -> None:
+        self._track_lbl.configure(text=f"[{name}]" if name and not name.startswith("[") else name)
+
     def set_notes(self, notes: list[Note]) -> None:
         """분석 결과 로드 (undo 초기화, 범위 재계산)."""
         self.editor.set_notes(notes)
