@@ -195,7 +195,7 @@ class EnsemblePanel(ttk.Frame):
         self.redraw()
 
     def set_single_project(self, project) -> None:
-        if not project or not getattr(project, "notes", None):
+        if self._suppress_reset or not project or not getattr(project, "notes", None):
             return
         self._base_bpm = float(getattr(project, "bpm", 120.0) or 120.0)
         self._bpm = self._base_bpm
@@ -279,10 +279,32 @@ class EnsemblePanel(ttk.Frame):
             s_btn = RoundedButton(bot_line, text="S", width=26, height=22, command=lambda trk=t: self._solo(trk))
             s_btn.apply_theme(self._colors, self._colors["bg"])
             s_btn.pack(side="left", padx=1)
+            e_btn = RoundedButton(bot_line, text="편집", width=36, height=22, command=lambda trk=t: self._edit_track(trk))
+            e_btn.apply_theme(self._colors, self._colors["bg"])
+            e_btn.pack(side="left", padx=1)
             x_btn = RoundedButton(bot_line, text="X", width=26, height=22, command=lambda trk=t: self._remove_track(trk))
             x_btn.apply_theme(self._colors, self._colors["bg"])
             x_btn.pack(side="left", padx=1)
             t._ui_mute_btn = m_btn  # type: ignore[attr-defined]
+
+    def _edit_track(self, trk: Track) -> None:
+        if self._main is None:
+            return
+        from models.project import Project
+
+        prj = Project(
+            source=trk.work_dir,
+            work_dir=trk.work_dir,
+            bpm=self._bpm,
+            notes=trk.notes,
+        )
+        self._suppress_reset = True
+        try:
+            self._main._on_done(prj)
+        finally:
+            self._suppress_reset = False
+        self._main.notebook.select(2)
+        self._main.status.set(f"{trk.name} → 오선보/피아노롤 로드 완료")
 
     def _set_timbre(self, trk: Track, timbre: str) -> None:
         trk._timbre = timbre  # type: ignore[attr-defined]
