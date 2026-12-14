@@ -24,6 +24,12 @@ TRACK_COLORS = {
 _NOTE_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
 
+_TIMBRE_LABELS = {
+    "vocals": "보컬", "piano": "피아노", "guitar": "기타",
+    "bass": "베이스", "drum": "드럼", "synth": "신스",
+}
+
+
 def _midi_name(midi: int) -> str:
     return f"{_NOTE_NAMES[midi % 12]}{midi // 12 - 1}"
 
@@ -292,7 +298,7 @@ class EnsemblePanel(ttk.Frame):
             row.pack(fill="x")
             top_line = ttk.Frame(row)
             top_line.pack(fill="x", pady=(4, 2))
-            ttk.Label(top_line, text=f"{t.name[:16]} ({len(t.notes)})").pack(side="left")
+            ttk.Label(top_line, text=f"{t.name[:20]} ({len(t.notes)})").pack(side="left")
 
             bot_line = ttk.Frame(row)
             bot_line.pack(fill="x", pady=(0, 2))
@@ -498,7 +504,7 @@ class EnsemblePanel(ttk.Frame):
             tim = getattr(t, "_timbre", self._guess_timbre(t))
             col = c["muted"] if t.mute else TRACK_COLORS.get(tim, fallback_col)
             self.canvas.create_rectangle(4, y0, total_w - 4, y0 + row_h - 8, outline=c["border"], fill=c["panel"])
-            self.canvas.create_text(10, y0 + 4, text=f"{t.name} [{tim}]", fill=c["fg"], anchor="nw", font=("Malgun Gothic", 8, "bold"))
+            self.canvas.create_text(10, y0 + 4, text=t.name, fill=c["fg"], anchor="nw", font=("Malgun Gothic", 8, "bold"))
             if self._staff_mode:
                 gap = 7
                 staff_top = y0 + 24
