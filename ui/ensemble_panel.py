@@ -410,6 +410,7 @@ class EnsemblePanel(ttk.Frame):
         if self._ph_job:
             self.after_cancel(self._ph_job)
             self._ph_job = None
+            self._seek_t0 = self._cur_t
         self.canvas.delete("playhead")
         self.redraw()
 
@@ -418,10 +419,12 @@ class EnsemblePanel(ttk.Frame):
         if elapsed >= self._dur:
             self.canvas.delete("playhead")
             self._ph_job = None
+            self.redraw()
             return
+        self._cur_t = self._t0 + elapsed * speed
         pad_x = 56 if self._staff_mode else 12
         row_h = 88 if self._staff_mode else 56
-        x = pad_x + (self._t0 + elapsed * speed) * self._px_per_sec
+        x = pad_x + self._cur_t * self._px_per_sec
         self.canvas.delete("playhead")
         self.canvas.create_line(x, 0, x, max(240, len(self._tracks) * row_h + 28), fill="#EF4444", width=2, tags="playhead")
         cw = max(1, self.canvas.winfo_width())
@@ -493,4 +496,4 @@ class EnsemblePanel(ttk.Frame):
                     self._note_hits.append((n, nx0 - 2, ny - 4, nx1 + 2, ny + 10))
 
         sx = pad_x + self._seek_t0 * self._px_per_sec
-        self.canvas.create_line(sx, 0, sx, total_h, fill=c["accent"], width=2, dash=(4, 2))
+        self.canvas.create_line(sx, 0, sx, total_h, fill="#EF4444", width=2)
