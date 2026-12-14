@@ -15,7 +15,6 @@ LOCAL_MODELS = [
         _ENV_MODEL,
         str(_APP_ROOT / "models" / "faster-whisper-large-v3"),
         str(_APP_ROOT / "models" / "faster-whisper-large-v3-turbo"),
-        r"D:\AIModel\faster-whisper-large-v3",
     ) if p
 ]
 FALLBACK_MODEL = "base"  # 미발견 시 자동 다운로드
