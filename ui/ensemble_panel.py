@@ -39,21 +39,38 @@ class EnsemblePanel(ttk.Frame):
 
         bar = ttk.Frame(self, padding=(6, 4))
         bar.pack(fill="x")
-        self.btn_play = RoundedButton(bar, text=tr("ens_play"), width=116, height=28, accent=True, command=self.play_all)
-        self.btn_play.pack(side="left", padx=(0, 6))
-        self.btn_stop = RoundedButton(bar, text=tr("ens_stop"), width=86, height=28, command=self.stop)
+        self.btn_play = RoundedButton(bar, text=tr("ens_play"), width=104, height=28, accent=True, command=self.play_all)
+        self.btn_play.pack(side="left", padx=(0, 4))
+        self.btn_audio = RoundedButton(bar, text=tr("ens_audio"), width=104, height=28, accent=True, command=self.play_audio_all)
+        self.btn_audio.pack(side="left", padx=(0, 4))
+        self.btn_stop = RoundedButton(bar, text=tr("ens_stop"), width=74, height=28, command=self.stop)
         self.btn_stop.pack(side="left", padx=(0, 6))
-        self.btn_add = RoundedButton(bar, text=tr("ens_add"), width=110, height=28, command=self.add_track_file)
-        self.btn_add.pack(side="left", padx=(0, 6))
-        self.btn_load = RoundedButton(bar, text=tr("ens_load"), width=156, height=28, command=self.open_folder)
-        self.btn_load.pack(side="left", padx=(0, 6))
-        self.btn_mode = RoundedButton(bar, text=tr("ens_mode_roll"), width=116, height=28, command=self.toggle_view_mode)
+
+        self.speed_var = tk.StringVar(value="1.0x")
+        self.speed_combo = ttk.Combobox(
+            bar, textvariable=self.speed_var,
+            values=["0.5x (1/2)", "0.75x", "1.0x", "1.25x", "1.5x", "2.0x (2/1)"],
+            state="readonly", width=10,
+        )
+        self.speed_combo.pack(side="left", padx=(0, 6))
+
+        self.btn_add = RoundedButton(bar, text=tr("ens_add"), width=98, height=28, command=self.add_track_file)
+        self.btn_add.pack(side="left", padx=(0, 4))
+        self.btn_load = RoundedButton(bar, text=tr("ens_load"), width=136, height=28, command=self.open_folder)
+        self.btn_load.pack(side="left", padx=(0, 4))
+        self.btn_export = RoundedButton(bar, text=tr("ens_export"), width=102, height=28, command=self.export_mix)
+        self.btn_export.pack(side="left", padx=(0, 4))
+        self.btn_mode = RoundedButton(bar, text=tr("ens_mode_roll"), width=104, height=28, command=self.toggle_view_mode)
         self.btn_mode.pack(side="left")
-        self._buttons.extend([self.btn_play, self.btn_stop, self.btn_add, self.btn_load, self.btn_mode])
+        self._buttons.extend([
+            self.btn_play, self.btn_audio, self.btn_stop,
+            self.btn_add, self.btn_load, self.btn_export, self.btn_mode,
+        ])
 
         body = ttk.Frame(self)
         body.pack(fill="both", expand=True)
-        self.ctrl_frame = ttk.Frame(body, width=180)
+        self.ctrl_frame = ttk.Frame(body, width=215)
+        self.ctrl_frame.pack_propagate(False)
         self.ctrl_frame.pack(side="left", fill="y", padx=(4, 4))
         self.canvas = tk.Canvas(body, bg=self._colors["input"], highlightthickness=0)
         vsb = ttk.Scrollbar(body, orient="vertical", command=self.canvas.yview)
@@ -74,11 +91,20 @@ class EnsemblePanel(ttk.Frame):
 
     def apply_language(self) -> None:
         self.btn_play.config(text=tr("ens_play"))
+        self.btn_audio.config(text=tr("ens_audio"))
         self.btn_stop.config(text=tr("ens_stop"))
         self.btn_add.config(text=tr("ens_add"))
         self.btn_load.config(text=tr("ens_load"))
+        self.btn_export.config(text=tr("ens_export"))
         self.btn_mode.config(text=tr("ens_mode_roll" if self._staff_mode else "ens_mode_staff"))
         self.redraw()
+
+    def _speed(self) -> float:
+        raw = self.speed_var.get().split()[0].rstrip("x")
+        try:
+            return max(0.25, min(4.0, float(raw)))
+        except ValueError:
+            return 1.0
 
     def toggle_view_mode(self) -> None:
         self._staff_mode = not self._staff_mode
@@ -165,10 +191,59 @@ class EnsemblePanel(ttk.Frame):
         active = [(t.kind, t.notes) for t in self._tracks if not t.mute and t.notes]
         if not active:
             return
-        dur = player.play_mix(active, 0.0)
+        sp = self._speed()
+        dur = player.play_mix(active, 0.0, speed=sp)
         if dur > 0:
             self._t0, self._dur, self._wall = 0.0, dur, time.monotonic()
-            self._tick_playhead()
+            self._tick_playhead(sp)
+
+    def play_audio_all(self) -> None:
+        from pathlib import Path
+
+        wavs = [
+            str(Path(t.work_dir) / "analysis.wav")
+            for t in self._tracks if not t.mute
+        ]
+        sp = self._speed()
+        dur = player.play_audio_mix(wavs, 0.0, speed=sp)
+        if dur > 0:
+            self._t0, self._dur, self._wall = 0.0, dur, time.monotonic()
+            self._tick_playhead(sp)
+
+    def export_mix(self) -> None:
+        from pathlib import Path
+        import soundfile as sf
+        from multitrack.midi_merge import export_multi
+
+        active_tracks = [t for t in self._tracks if not t.mute and t.notes]
+        if not active_tracks:
+            return
+        path = filedialog.asksaveasfilename(
+            defaultextension=".mid",
+            initialfile="ensemble_mix",
+            filetypes=[("MIDI 파일", "*.mid"), ("WAV 원음 합주", "*.wav")],
+        )
+        if not path:
+            return
+        sp = self._speed()
+        if path.lower().endswith(".wav"):
+            wavs = [str(Path(t.work_dir) / "analysis.wav") for t in active_tracks]
+            buf, sr = player.mix_audio_files(wavs, 0.0, speed=sp)
+            if len(buf) > 0:
+                sf.write(path, buf, sr, subtype="PCM_16")
+        else:
+            scaled = []
+            for t in active_tracks:
+                adj = [
+                    type(n)(
+                        start=n.start / sp, end=n.end / sp,
+                        midi=n.midi, name=n.name,
+                        confidence=n.confidence, lyric=getattr(n, "lyric", ""),
+                    )
+                    for n in t.notes
+                ]
+                scaled.append(Track(name=t.name, kind=t.kind, work_dir=t.work_dir, notes=adj))
+            export_multi(scaled, path, 120.0 * sp)
 
     def stop(self) -> None:
         player.stop()
@@ -177,7 +252,7 @@ class EnsemblePanel(ttk.Frame):
             self._ph_job = None
         self.canvas.delete("playhead")
 
-    def _tick_playhead(self) -> None:
+    def _tick_playhead(self, speed: float = 1.0) -> None:
         elapsed = time.monotonic() - self._wall
         if elapsed >= self._dur:
             self.canvas.delete("playhead")
@@ -185,10 +260,10 @@ class EnsemblePanel(ttk.Frame):
             return
         pad_x = 56 if self._staff_mode else 12
         row_h = 88 if self._staff_mode else 56
-        x = pad_x + (self._t0 + elapsed) * self._px_per_sec
+        x = pad_x + (self._t0 + elapsed * speed) * self._px_per_sec
         self.canvas.delete("playhead")
         self.canvas.create_line(x, 0, x, max(240, len(self._tracks) * row_h + 28), fill="#EF4444", width=2, tags="playhead")
-        self._ph_job = self.after(50, self._tick_playhead)
+        self._ph_job = self.after(50, lambda: self._tick_playhead(speed))
 
     def redraw(self) -> None:
         self.canvas.delete("all")

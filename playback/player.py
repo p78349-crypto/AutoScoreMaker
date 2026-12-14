@@ -59,31 +59,84 @@ def play_melody(notes, t0: float = 0.0) -> float:
 def play_mix(
     tracks: list[tuple[str, list]],
     t0: float = 0.0,
+    speed: float = 1.0,
 ) -> float:
-    """여러 트랙 합주 재생. tracks=[(kind, notes)].
-
-    kind=="drum" 은 노이즈 타격음, 그 외 사인톤.
-    """
+    """여러 트랙 합주 재생. tracks=[(kind, notes)]. speed=2.0이면 2배속."""
     sr = 22050
-    todo = [
-        (k, [n for n in ns if n.end > t0])
-        for k, ns in tracks
-    ]
-    todo = [(k, ns) for k, ns in todo if ns]
-    if not todo:
+    sp = max(0.25, min(4.0, float(speed)))
+    scaled = []
+    for k, ns in tracks:
+        adj = []
+        for n in ns:
+            if n.end > t0:
+                adj.append(type(n)(
+                    start=n.start / sp, end=n.end / sp,
+                    midi=n.midi, name=n.name,
+                    confidence=n.confidence, lyric=getattr(n, "lyric", ""),
+                ))
+        if adj:
+            scaled.append((k, adj))
+    if not scaled:
         return 0.0
-    t_end = max(
-        n.end for _, ns in todo for n in ns
-    )
-    buf = np.zeros(int(sr * (t_end - t0)) + sr // 10)
-    gain = 1.0 / max(1, len(todo)) ** 0.5
-    for kind, ns in todo:
-        _render_into(
-            buf, ns, t0, sr, kind == "drum", gain
-        )
+    t0_s = t0 / sp
+    t_end = max(n.end for _, ns in scaled for n in ns)
+    buf = np.zeros(int(sr * (t_end - t0_s)) + sr // 10)
+    gain = 1.0 / max(1, len(scaled)) ** 0.5
+    for kind, ns in scaled:
+        _render_into(buf, ns, t0_s, sr, kind == "drum", gain)
     np.clip(buf, -1.0, 1.0, out=buf)
     _play_array(buf.astype("float32"), sr)
-    return t_end - t0
+    return t_end - t0_s
+
+
+def mix_audio_files(
+    wav_paths: list[str],
+    t0: float = 0.0,
+    speed: float = 1.0,
+) -> tuple[np.ndarray, int]:
+    """여러 WAV 파일을 읽어 배속 적용 후 믹싱한 (배열, sr) 반환."""
+    from scipy.signal import resample_poly
+
+    target_sr = 22050
+    sp = max(0.25, min(4.0, float(speed)))
+    arrays = []
+    for p in wav_paths:
+        if not p or not Path(p).is_file():
+            continue
+        data, sr = sf.read(p, dtype="float32")
+        if data.ndim > 1:
+            data = data.mean(axis=1)
+        start_idx = max(0, int(t0 * sr))
+        data = data[start_idx:]
+        if len(data) == 0:
+            continue
+        eff_sr = int(sr * sp)
+        if eff_sr != target_sr and eff_sr > 0:
+            g = np.gcd(eff_sr, target_sr)
+            data = resample_poly(data, target_sr // g, eff_sr // g).astype("float32")
+        arrays.append(data)
+    if not arrays:
+        return np.zeros(0, dtype="float32"), target_sr
+    max_len = max(len(a) for a in arrays)
+    buf = np.zeros(max_len, dtype="float32")
+    gain = 1.0 / max(1, len(arrays)) ** 0.5
+    for a in arrays:
+        buf[: len(a)] += a * gain
+    np.clip(buf, -1.0, 1.0, out=buf)
+    return buf, target_sr
+
+
+def play_audio_mix(
+    wav_paths: list[str],
+    t0: float = 0.0,
+    speed: float = 1.0,
+) -> float:
+    """여러 WAV 파일의 원음을 배속 적용해 동시 재생. 길이(초) 반환."""
+    buf, sr = mix_audio_files(wav_paths, t0=t0, speed=speed)
+    if len(buf) == 0:
+        return 0.0
+    _play_array(buf, sr)
+    return len(buf) / float(sr)
 
 
 def _render_into(
