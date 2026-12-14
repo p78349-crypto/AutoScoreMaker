@@ -121,8 +121,8 @@ class MainWindow:
         self.btn_save = self._btn(b_ex, tr("btn_save"), self.save_project, on=False, width=104)
 
         b_da = self._sub_bars["dash"]
-        self._btn(b_da, tr("btn_open"), self.open_audio, on=True, accent=True, width=96)
-        self._btn(b_da, tr("btn_proj"), lambda: open_project(self), on=True, width=104)
+        self.btn_dash_open = self._btn(b_da, tr("btn_open"), self.open_audio, on=True, accent=True, width=96)
+        self.btn_dash_proj = self._btn(b_da, tr("btn_proj"), lambda: open_project(self), on=True, width=104)
 
         self.status = tk.StringVar(value=tr("status_init"))
         ttk.Label(self.root, textvariable=self.status, padding=(10, 2)).pack(fill="x")
@@ -268,6 +268,8 @@ class MainWindow:
         self.btn_fs.config(text=tr("btn_fs"))
         self.btn_open.config(text=tr("btn_open"))
         self.btn_proj.config(text=tr("btn_proj"))
+        self.btn_dash_open.config(text=tr("btn_open"))
+        self.btn_dash_proj.config(text=tr("btn_proj"))
         self.btn_quant.config(text=tr("btn_quant"))
         self.btn_lyrics.config(text=tr("btn_lyrics"))
         self.btn_mix.config(text=tr("btn_mix"))
@@ -276,6 +278,11 @@ class MainWindow:
         self.btn_ds.config(text=tr("btn_ds"))
         self.btn_view.config(text=tr("btn_view"))
         self.btn_save.config(text=tr("btn_save"))
+        for col, key in (
+            ("start", "col_start"), ("dur", "col_dur"),
+            ("note", "col_note"), ("conf", "col_conf"), ("lyric", "col_lyric"),
+        ):
+            self.tree.heading(col, text=tr(key))
         for i, tk_key in enumerate(("tab_list", "tab_roll", "tab_staff", "tab_ensemble")):
             self.notebook.tab(i, text=tr(tk_key))
         self.ensemble.apply_language()
