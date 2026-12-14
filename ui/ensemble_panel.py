@@ -205,6 +205,8 @@ class EnsemblePanel(ttk.Frame):
             return "drum"
         if "bass" in low or "베이스" in low:
             return "bass"
+        if "기타음" in low or "other" in low or "synth" in low:
+            return "synth"
         if "guitar" in low or "기타" in low:
             return "guitar"
         if "piano" in low or "피아노" in low:
