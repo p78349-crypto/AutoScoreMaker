@@ -1,4 +1,4 @@
-# AutoScoreMaker v0.2
+# AutoScoreMaker v0.3
 
 Python + Rust + Go 하이브리드 구조의 로컬 AI 음원 채보, **악기별 다중 스코어 표시 및 동시 연주(합주)**, 피아노롤·오선보 편집 및 MIDI/MusicXML 내보내기 스튜디오입니다.
 
@@ -24,7 +24,13 @@ Python + Rust + Go 하이브리드 구조의 로컬 AI 음원 채보, **악기�
    Windows에서는 `Start_GUI.vbs`로 콘솔 창 없이 실행할 수 있습니다.
 
 ### Whisper 가사 기능 (선택)
-CTranslate2 형식의 `faster-whisper` 모델을 `models/` 폴더에 두거나 `ASM_WHISPER_MODEL` 환경변수로 경로를 지정하세요.
+- 별도 설정이 없으면 첫 가사 추출 시 기본 `base` 모델이 자동으로 다운로드됩니다.
+- 고품질 다국어 인식(`large-v3-turbo` 또는 `large-v3`)을 쓰려면 아래 명령으로 `models/` 폴더에 내려받거나 `ASM_WHISPER_MODEL` 환경변수로 모델 경로를 지정하세요:
+  ```bash
+  python -m lyrics.download_model
+  # 또는 large-v3 모델:
+  python -m lyrics.download_model --model large-v3
+  ```
 
 ## 라이선스
 

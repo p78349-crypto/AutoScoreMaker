@@ -1,4 +1,4 @@
-# AutoScoreMaker v0.2
+# AutoScoreMaker v0.3
 
 [한국어 문서 (Korean)](./README.ko.md)
 
@@ -29,7 +29,14 @@ A lightweight Windows Python + Rust + Go AI music transcription, multi-instrumen
    Or double-click `Start_GUI.vbs` on Windows to launch without a console window.
 
 ### Whisper Lyrics Setup (Optional)
-Place a CTranslate2 `faster-whisper-large-v3` (or `large-v3-turbo`) model in `models/` or set `ASM_WHISPER_MODEL` to your model folder path.
+- Without extra setup, the lightweight `base` model is downloaded automatically on first lyrics extraction.
+- For higher accuracy (`large-v3-turbo` or `large-v3`), download a local CTranslate2 model into `models/` using:
+  ```bash
+  python -m lyrics.download_model
+  # or for large-v3:
+  python -m lyrics.download_model --model large-v3
+  ```
+  Alternatively, set `ASM_WHISPER_MODEL` to your existing model directory path.
 
 ## License
 
