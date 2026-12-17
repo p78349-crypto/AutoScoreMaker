@@ -3,12 +3,17 @@
 import logging
 import os
 import site
+import sys
 from pathlib import Path
 
 log = logging.getLogger(__name__)
 
 # 로컬 CTranslate2 모델 후보 (우선순위 순)
-_APP_ROOT = Path(__file__).resolve().parent.parent
+_APP_ROOT = (
+    Path(sys.executable).resolve().parent
+    if getattr(sys, "frozen", False)
+    else Path(__file__).resolve().parent.parent
+)
 _ENV_MODEL = os.environ.get("ASM_WHISPER_MODEL", "").strip()
 LOCAL_MODELS = [
     p for p in (

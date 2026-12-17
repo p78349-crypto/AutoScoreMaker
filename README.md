@@ -12,13 +12,21 @@ A lightweight Windows Python + Rust + Go AI music transcription, multi-instrumen
 - **TAB, Chord Estimation, 15-Language Lyrics & Export**: Guitar (6-string) & Bass (4-string) 2-staff TAB, Chromagram chord estimation (`Am`, `C`, `G`, etc.), 15-language Whisper lyrics alignment with syllable/melisma tags, and **Portrait/Landscape PDF (MusicXML), Offline Web Score (HTML), MIDI, and dataset** export.
 - **Three-Panel Layout**: `1024×768` compatible, `F11` full screen, **15 languages**, **5 themes**, **8px rounded buttons**, and windowless `Start_GUI.vbs` launcher.
 
-## Quick Start
+## Standalone Windows application
+
+Download a release with a Windows executable from [Releases](https://github.com/p78349-crypto/AutoScoreMaker/releases) and run `AutoScoreMaker.exe`. No Python installation or Rust build is required.
+
+- The Whisper model is not bundled. The first lyrics extraction downloads the `base` model and requires internet access; later uses can use the downloaded model.
+- To use an existing model, place it in `models/faster-whisper-large-v3` or `models/faster-whisper-large-v3-turbo` next to the executable, or set `ASM_WHISPER_MODEL`.
+- Settings, logs and new scores are stored next to the executable, so use a writable directory.
+
+## Run from source
 
 1. Install Python dependencies:
    ```bash
    pip install -r requirements.txt
    ```
-2. Build the Rust engine (`engine/`) and place `asm_engine.exe` in `bin/` (or run `cargo build --release` inside `engine/`):
+2. Build the Rust engine and copy `engine/target/release/asm_engine.exe` to `bin/asm_engine.exe`:
    ```bash
    cd engine && cargo build --release
    ```
@@ -27,6 +35,8 @@ A lightweight Windows Python + Rust + Go AI music transcription, multi-instrumen
    python main.py
    ```
    Or double-click `Start_GUI.vbs` on Windows to launch without a console window.
+
+To build the Windows executable, install the Python packages, PyInstaller and Rust, then run `powershell -File packaging_asm\build.ps1`.
 
 ### Whisper Lyrics Setup (Optional)
 - Without extra setup, the lightweight `base` model is downloaded automatically on first lyrics extraction.

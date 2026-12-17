@@ -19,6 +19,7 @@
 !/engine/Cargo.lock
 !/engine/src/
 !/engine/src/**
+/engine/target/
 !/export/
 !/export/*.py
 !/lyrics/
@@ -31,6 +32,7 @@
 !/musicxml/*.py
 !/packaging_asm/
 !/packaging_asm/*.py
+!/packaging_asm/*.ps1
 !/pianoroll/
 !/pianoroll/*.py
 !/playback/

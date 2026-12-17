@@ -349,10 +349,7 @@ class MainWindow:
 
         if self.busy:
             return
-        work = (
-            Path(__file__).resolve().parent.parent
-            / "projects" / f"score_{datetime.now():%Y%m%d_%H%M%S}"
-        )
+        work = SETTINGS_FILE.parent / "projects" / f"score_{datetime.now():%Y%m%d_%H%M%S}"
         work.mkdir(parents=True, exist_ok=True)
         prj = Project(source="New Score", work_dir=str(work), bpm=120.0, notes=[])
         self._on_done(prj)

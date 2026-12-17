@@ -11,7 +11,12 @@ from ui.main_window import run  # noqa: E402
 
 
 def _setup_logging() -> None:
-    log_dir = Path(__file__).resolve().parent / "logs"
+    app_dir = (
+        Path(sys.executable).resolve().parent
+        if getattr(sys, "frozen", False)
+        else Path(__file__).resolve().parent
+    )
+    log_dir = app_dir / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
     log_file = log_dir / f"app_{datetime.now():%Y%m%d}.log"
     fmt = "%(asctime)s %(levelname)s %(name)s: %(message)s"
@@ -23,9 +28,14 @@ def _setup_logging() -> None:
 
 def main() -> None:
     _setup_logging()
-    if "--selftest" in sys.argv:
+    if "--selftest" in sys.argv or "--selftest-full" in sys.argv:
         from packaging_asm.selftest import run as selftest
-        sys.exit(selftest())
+        try:
+            result = selftest(full="--selftest-full" in sys.argv)
+        except Exception:
+            logging.exception("자가진단 실패")
+            sys.exit(1)
+        sys.exit(result)
     run()
 
 

@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 
-def run() -> int:
+def run(full: bool = False) -> int:
     import numpy as np
     import soundfile as sf
 
@@ -52,6 +52,41 @@ def run() -> int:
     if not Path(prj.midi_path).exists() or not xml.exists():
         print("FAIL: 출력 파일 없음")
         return 1
+    if full:
+        import av
+        import tkinter as tk
+        from PIL import Image
+        from core.audio_loader import _load_via_pyav
+        from lyrics.transcriber import transcribe
+        from ui.main_window import MainWindow, SETTINGS_FILE
+
+        if not av.library_versions or not Image.core:
+            raise RuntimeError("오디오 또는 이미지 라이브러리 초기화 실패")
+        mp3 = work / "tone.mp3"
+        with av.open(str(mp3), "w") as container:
+            stream = container.add_stream("mp3", rate=sr)
+            samples = np.zeros((1, sr), dtype="float32")
+            frame = av.AudioFrame.from_ndarray(samples, format="fltp", layout="mono")
+            frame.sample_rate = sr
+            for packet in stream.encode(frame):
+                container.mux(packet)
+            for packet in stream.encode():
+                container.mux(packet)
+        audio, rate = _load_via_pyav(mp3)
+        if rate != sr or len(audio) == 0:
+            raise RuntimeError("MP3 디코딩 실패")
+        words = transcribe(str(wav))
+        if not isinstance(words, list):
+            raise RuntimeError("Whisper 결과 형식 오류")
+        root = tk.Tk()
+        try:
+            root.withdraw()
+            window = MainWindow(root)
+            window.new_score()
+            if window.project is None or Path(window.project.work_dir).parent != SETTINGS_FILE.parent / "projects":
+                raise RuntimeError("새 악보 저장 경로 오류")
+        finally:
+            root.destroy()
     print("SELFTEST OK")
     return 0
 

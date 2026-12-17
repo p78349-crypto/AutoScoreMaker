@@ -10,18 +10,28 @@ Python + Rust + Go 하이브리드 구조의 로컬 AI 음원 채보, **악기�
 - **TAB · 코드명 · 15개국어 가사 · 악보 출력**: 기타(6선)·베이스(4선) 2단 TAB, Chromagram 기반 마디별 코드명(`Am`, `C`, `G` 등) 추정, 15개 언어 Whisper 가사 추출(영어 음절/멜리스마 정렬), **세로·가로 PDF(MusicXML) / 오프라인 웹 악보(HTML) / MIDI / 데이터셋** 내보내기 지원.
 - **3단 패널 구조**: `1024×768` 호환, `F11` 전체 화면, **15개국어**, **5종 테마**, **8px 라운드 버튼**, 무창 실행(`Start_GUI.vbs`) 및 `logs/` 기록.
 
-## 실행 방법
+## Windows 단독 실행
+
+[Releases](https://github.com/p78349-crypto/AutoScoreMaker/releases)에서 Windows 실행 파일이 첨부된 버전을 내려받아 `AutoScoreMaker.exe`를 실행하세요. Python 설치나 Rust 빌드는 필요하지 않습니다.
+
+- Whisper 가사 모델은 포함되지 않으며, 최초 가사 추출 시 기본 `base` 모델 다운로드에 인터넷이 필요합니다. 이후에는 다운로드한 모델을 사용합니다.
+- 별도 모델을 사용하려면 실행 파일 옆 `models/faster-whisper-large-v3` 또는 `models/faster-whisper-large-v3-turbo`에 넣거나 `ASM_WHISPER_MODEL` 환경변수를 지정하세요.
+- 설정, 로그 및 새 악보는 실행 파일 옆에 저장되므로 쓰기 권한이 있는 폴더에서 실행하세요.
+
+## 소스 코드로 실행
 
 1. Python 패키지 설치:
    ```bash
    pip install -r requirements.txt
    ```
-2. Rust 엔진 빌드 (`engine/`에서 `cargo build --release` 후 `bin/asm_engine.exe` 배치)
+2. Rust 엔진 빌드 (`engine/`에서 `cargo build --release` 후 `engine/target/release/asm_engine.exe`를 `bin/asm_engine.exe`로 복사)
 3. 실행:
    ```bash
    python main.py
    ```
    Windows에서는 `Start_GUI.vbs`로 콘솔 창 없이 실행할 수 있습니다.
+
+Windows 실행 파일을 직접 빌드하려면 Python 패키지와 PyInstaller, Rust를 설치한 뒤 `powershell -File packaging_asm\build.ps1`을 실행하세요.
 
 ### Whisper 가사 기능 (선택)
 - 별도 설정이 없으면 첫 가사 추출 시 기본 `base` 모델이 자동으로 다운로드됩니다.
