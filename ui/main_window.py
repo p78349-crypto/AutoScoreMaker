@@ -53,6 +53,9 @@ class MainWindow:
         self._nav_buttons: dict[str, RoundedButton] = {}
         self._sub_bars: dict[str, ttk.Frame] = {}
         self._active_section = "score"
+        self._engine_mode = "lite"
+        self._ab_win = None
+        self._syncing_from_ab = False
 
         self._load_settings()
         root.title(tr("title"))
@@ -119,6 +122,13 @@ class MainWindow:
         self.btn_proj = self._btn(b_sc, tr("btn_proj"), lambda: open_project(self), on=True, width=104)
         self.btn_quant = self._btn(b_sc, tr("btn_quant"), lambda: quantize_notes(self), on=False, width=96)
         self.btn_lyrics = self._btn(b_sc, tr("btn_lyrics"), self.extract_lyrics, on=False, width=92)
+        self.btn_ab_review = self._btn(
+            b_sc, tr("btn_ab_review"), self.open_ab_review, on=False, width=92
+        )
+        self.btn_engine = self._btn(
+            b_sc, self._engine_btn_label(), self._toggle_engine_mode, on=True, width=108
+        )
+        self.btn_engine.set_active(self._engine_mode == "ai")
 
         b_en = self._sub_bars["ensemble"]
         self.btn_mix = self._btn(b_en, tr("btn_mix"), lambda: open_mixer(self), on=True, accent=True, width=96)
@@ -214,7 +224,7 @@ class MainWindow:
 
     def _update_dashboard(self) -> None:
         info = [
-            "■ AutoScoreMaker v0.2 상태 요약",
+            "■ AutoScoreMaker v0.3 상태 요약",
             f"  - 현재 프로젝트: {self.project.audio_path if self.project else '(없음)'}",
             f"  - 검출 음표 수: {len(self.project.notes) if self.project else 0}개",
             "",
@@ -261,6 +271,8 @@ class MainWindow:
                     set_lang(str(d["language"]))
                 if d.get("theme") in THEMES:
                     self._theme_name = str(d["theme"])
+                if d.get("engine_mode") in ("lite", "ai"):
+                    self._engine_mode = str(d["engine_mode"])
         except (OSError, ValueError):
             log.exception("설정 불러오기 실패")
 
@@ -271,7 +283,11 @@ class MainWindow:
                 data = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
                 if not isinstance(data, dict):
                     raise ValueError("설정 파일 형식이 올바르지 않습니다.")
-            data.update({"language": get_lang(), "theme": self._theme_name})
+            data.update({
+                "language": get_lang(),
+                "theme": self._theme_name,
+                "engine_mode": self._engine_mode,
+            })
             SETTINGS_FILE.write_text(
                 json.dumps(data, ensure_ascii=False, indent=2),
                 encoding="utf-8",
@@ -324,6 +340,7 @@ class MainWindow:
         self.btn_dash_proj.config(text=tr("btn_proj"))
         self.btn_quant.config(text=tr("btn_quant"))
         self.btn_lyrics.config(text=tr("btn_lyrics"))
+        self.btn_ab_review.config(text=tr("btn_ab_review"))
         self.btn_mix.config(text=tr("btn_mix"))
         self.btn_midi.config(text=tr("btn_midi"))
         self.btn_xml.config(text=tr("btn_xml"))
@@ -349,7 +366,10 @@ class MainWindow:
 
         if self.busy:
             return
-        work = SETTINGS_FILE.parent / "projects" / f"score_{datetime.now():%Y%m%d_%H%M%S}"
+        work = (
+            Path(__file__).resolve().parent.parent
+            / "projects" / f"score_{datetime.now():%Y%m%d_%H%M%S}"
+        )
         work.mkdir(parents=True, exist_ok=True)
         prj = Project(source="New Score", work_dir=str(work), bpm=120.0, notes=[])
         self._on_done(prj)
@@ -374,11 +394,37 @@ class MainWindow:
         ).start()
         self.root.after(100, self._poll)
 
+    def _engine_btn_label(self) -> str:
+        return "☑ 정밀 AI" if self._engine_mode == "ai" else "☐ 정밀 AI"
+
+    def _toggle_engine_mode(self) -> None:
+        from core import ai_transcriber
+
+        self._engine_mode = "ai" if self._engine_mode == "lite" else "lite"
+        self.btn_engine.config(text=self._engine_btn_label())
+        self.btn_engine.set_active(self._engine_mode == "ai")
+        if self._ab_win is not None:
+            try:
+                if self._ab_win.win.winfo_exists():
+                    self._ab_win.engine_mode = self._engine_mode
+            except tk.TclError:
+                self._ab_win = None
+        self._save_settings()
+        if self._engine_mode == "ai":
+            st = ai_transcriber.get_engine_status()
+            if st["any_ai_ready"]:
+                self.status.set(f"정밀 AI 채보 활성 (GPU {st['gpu_count']}대 감지)")
+            else:
+                self.status.set("정밀 AI 선택됨 (모델 미설치 시 저사양 Rust 엔진 자동 사용)")
+        else:
+            self.status.set("저사양(Lite) Rust 엔진 모드")
+
     def _analyze_worker(self, path: str, work: str) -> None:
         try:
             prj = pipeline.analyze(
                 path, work,
                 progress=lambda m: self.queue.put(("msg", m)),
+                engine_mode=self._engine_mode,
             )
             project_manager.save(prj)
             self.queue.put(("done", prj))
@@ -411,6 +457,7 @@ class MainWindow:
         self.btn_save.configure(state="normal")
         self.btn_quant.configure(state="normal")
         self.btn_lyrics.configure(state="normal")
+        self.btn_ab_review.configure(state="normal")
         self.btn_xml.configure(state="normal")
         self.btn_ds.configure(state="normal")
         self.btn_view.configure(state="normal")
@@ -435,6 +482,12 @@ class MainWindow:
         self._show_notes()
         self.staff.refresh()
         self.ensemble.sync_edited_project(self.project)
+        if not self._syncing_from_ab and self._ab_win is not None:
+            try:
+                if self._ab_win.win.winfo_exists():
+                    self._ab_win.sync_notes(self.project.notes)
+            except tk.TclError:
+                self._ab_win = None
         self.status.set(
             f"수정됨 (음표 {len(self.project.notes)}개)"
             " — 프로젝트 저장 필요"
@@ -538,6 +591,50 @@ class MainWindow:
         self.btn_lyrics.configure(state="normal")
         self.status.set("가사 추출 실패")
         messagebox.showerror("가사 오류", msg)
+
+    def open_ab_review(self) -> None:
+        if not self.project:
+            return
+        if self._ab_win is not None:
+            try:
+                if self._ab_win.win.winfo_exists():
+                    self._ab_win.win.deiconify()
+                    self._ab_win.win.lift()
+                    self._ab_win.win.focus_force()
+                    return
+            except tk.TclError:
+                self._ab_win = None
+        from ab_review import open_ab_review_window
+        from playback import player
+
+        player.stop()
+        if hasattr(self, "ensemble"):
+            self.ensemble.stop()
+        self._ab_win = open_ab_review_window(
+            self.root,
+            Path(self.project.analysis_wav),
+            self.project.notes,
+            on_notes_changed=self._on_ab_notes_changed,
+            reviewed_sections=self.project.reviewed_sections,
+            on_sections_changed=self._on_ab_sections_changed,
+            engine_mode=self._engine_mode,
+            source_name=self.project.source,
+        )
+
+    def _on_ab_notes_changed(self) -> None:
+        self._syncing_from_ab = True
+        try:
+            if self.project:
+                self.roll.editor.notes = list(self.project.notes)
+                self.roll.ctrl.sel = []
+            self._on_edited()
+            self.roll.ctrl.refresh()
+        finally:
+            self._syncing_from_ab = False
+
+    def _on_ab_sections_changed(self, sections: list[dict]) -> None:
+        if self.project:
+            self.project.reviewed_sections = sections
 
     def save_midi(self) -> None:
         if not self.project or not self.project.notes:

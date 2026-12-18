@@ -47,12 +47,16 @@ class PianoRollPanel(ttk.Frame):
             command=lambda: self.ctrl._undo(None),
         ).pack(side="left", padx=2)
         ttk.Button(
-            bar, text="▶원본", width=7,
-            command=lambda: self.ctrl._play_original(),
+            bar, text="▶ 멜로디 연주", width=12,
+            command=self._play_melody,
         ).pack(side="left", padx=2)
         ttk.Button(
-            bar, text="▶음표", width=7,
-            command=lambda: self.ctrl._play_tone(),
+            bar, text="▶ 원본 연주", width=11,
+            command=self._play_source,
+        ).pack(side="left", padx=2)
+        ttk.Button(
+            bar, text="■ 정지", width=7,
+            command=self._stop,
         ).pack(side="left")
         self._track_lbl = ttk.Label(
             bar, text="", font=("Malgun Gothic", 9, "bold"),

@@ -6,8 +6,11 @@
 !/README.ko.md
 !/requirements.txt
 !/Start_GUI.vbs
+!/AutoScoreMaker_CUDA.bat
 !/cli.py
 !/main.py
+!/ab_review/
+!/ab_review/*.py
 !/batch/
 !/batch/**
 !/core/
@@ -45,6 +48,10 @@
 !/rhythm/*.py
 !/staffview/
 !/staffview/*.py
+!/structure/
+!/structure/*.py
+!/tests/
+!/tests/*.py
 !/ui/
 !/ui/*.py
 __pycache__/

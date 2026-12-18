@@ -16,6 +16,7 @@ class Project:
     bpm: float = 120.0
     beat_offset: float = 0.0
     notes: list[Note] = field(default_factory=list)
+    reviewed_sections: list[dict] = field(default_factory=list)
 
     @property
     def analysis_wav(self) -> str:

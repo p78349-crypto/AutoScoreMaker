@@ -335,16 +335,21 @@ class EnsemblePanel(ttk.Frame):
     def _add_track_worker(self, paths: tuple[str, ...], initial_count: int) -> None:
         import os
         from pathlib import Path
-        from core import pipeline
+        from core import ai_transcriber, pipeline
 
-        workers = max(1, min(len(paths), os.cpu_count() or 1, 2))
+        engine_mode = getattr(self._main, "_engine_mode", "lite") if self._main else "lite"
+        gpu_cnt = len(ai_transcriber.available_gpus()) if engine_mode == "ai" else 0
+        max_w = max(2, gpu_cnt) if gpu_cnt > 0 else 2
+        workers = max(1, min(len(paths), os.cpu_count() or 1, max_w))
 
         def analyze_one(index_path):
             index, path = index_path
             p = Path(path)
             self._add_queue.put(("started", index))
             work = str(p.with_suffix("")) + f"_track_{initial_count + index + 1}"
-            prj = pipeline.analyze(str(p), work)
+            prj = pipeline.analyze(
+                str(p), work, engine_mode=engine_mode, track_index=index,
+            )
             tmp_trk = Track(name=p.stem, kind="melodic", work_dir=".", notes=[])
             tim = self._guess_timbre(tmp_trk)
             short_label = _TIMBRE_LABELS.get(tim, tim)

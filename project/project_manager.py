@@ -41,6 +41,7 @@ def save(project: Project) -> str:
         "sample_rate": project.sample_rate,
         "bpm": project.bpm,
         "beat_offset": project.beat_offset,
+        "reviewed_sections": project.reviewed_sections,
         "created": datetime.now().isoformat(timespec="seconds"),
         "files": {
             "analysis": "analysis.wav",
@@ -69,6 +70,7 @@ def load(path: str) -> Project:
         sample_rate=meta.get("sample_rate", 16000),
         bpm=meta.get("bpm", 120.0),
         beat_offset=meta.get("beat_offset", 0.0),
+        reviewed_sections=list(meta.get("reviewed_sections", [])),
     )
     notes_file = Path(project.notes_clean_json)
     if notes_file.exists():

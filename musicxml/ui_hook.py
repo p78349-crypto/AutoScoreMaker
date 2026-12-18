@@ -22,11 +22,14 @@ log = logging.getLogger(__name__)
 MUSESCORE = r"C:\Program Files\MuseScore 4\bin\MuseScore4.exe"
 
 
+def _musescore_exe() -> str | None:
+    if Path(MUSESCORE).exists():
+        return MUSESCORE
+    return shutil.which("MuseScore4")
+
+
 def _musescore_available() -> bool:
-    return (
-        Path(MUSESCORE).exists()
-        or shutil.which("MuseScore4") is not None
-    )
+    return _musescore_exe() is not None
 
 
 def _clean_title(source: str) -> str:
@@ -95,10 +98,11 @@ def save_musicxml(win) -> None:
             meter=meter, chords=chords,
         )
         win.status.set(f"MusicXML 저장 완료: {path}")
-        if _musescore_available() and messagebox.askyesno(
-            "MuseScore", "MuseScore로 악보를 열까요?"
+        exe = _musescore_exe()
+        if exe and messagebox.askyesno(
+            "MuseScore", "MuseScore 4로 악보를 열까요?"
         ):
-            os.startfile(path)
+            subprocess.Popen([exe, path])
     except Exception as e:
         log.exception("MusicXML/웹 악보 저장 실패")
         messagebox.showerror("저장 오류", str(e))

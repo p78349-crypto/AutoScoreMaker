@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from core import audio_loader, engine_runner, note_refiner
+from core import ai_transcriber, audio_loader, engine_runner, note_refiner
 from models.project import Project
 from project import project_manager
 
@@ -19,6 +19,9 @@ def analyze(
     source: str,
     work_dir: str,
     progress: ProgressCb = lambda msg: None,
+    *,
+    engine_mode: str = "lite",
+    track_index: int = 0,
 ) -> Project:
     """음원 전체 분석. 완료된 Project 반환."""
     project = Project(source=source, work_dir=work_dir)
@@ -69,7 +72,18 @@ def analyze(
 
     stage_start = time.perf_counter()
     progress("음표 정제 중...")
-    project.notes = note_refiner.refine(raw)
+    chosen_raw = raw
+    if engine_mode == "ai":
+        progress("정밀 AI 모델 라우팅 중...")
+        ai_notes, ai_msg = ai_transcriber.transcribe_ai(
+            project.analysis_wav, source, track_index=track_index,
+        )
+        log.info("AI 채보 라우팅: %s (%s)", ai_msg, source)
+        if ai_notes is not None:
+            chosen_raw = ai_notes
+        else:
+            progress(f"{ai_msg} — 저사양 엔진 사용")
+    project.notes = note_refiner.refine(chosen_raw)
     log.info("단계 소요: 음표 정제 %.3fs (%s)", time.perf_counter() - stage_start, source)
 
     stage_start = time.perf_counter()
