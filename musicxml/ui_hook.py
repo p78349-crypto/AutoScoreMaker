@@ -35,13 +35,18 @@ def _musescore_available() -> bool:
 def _clean_title(source: str) -> str:
     stem = Path(source).stem or "AutoScoreMaker"
     stem = re.sub(r"_track_\d+$", "", stem)
-    return stem[:71] + "…" if len(stem) > 72 else stem
+    stem = re.sub(r"_(?:음악|기타음|기타|피아노|베이스|드럼|음성|보컬|other|guitar|piano|bass|drums|vocal)$", "", stem, flags=re.IGNORECASE)
+    stem = re.sub(r"\s*\([A-Za-z0-9_-]{6,}(?:_[^)]*)?$", "", stem)
+    stem = re.sub(r"_[0-9a-fA-F]{6,}$", "", stem).strip(" _-")
+    if not stem:
+        stem = "AutoScoreMaker"
+    return stem[:41] + "…" if len(stem) > 42 else stem
 
 
 def _infer_part_name(win, source: str) -> str:
     lbl = getattr(getattr(win, "staff", None), "_track_lbl", None)
     text = lbl.cget("text").strip("[] ") if lbl is not None else ""
-    low = (text or Path(source).name).lower()
+    low = f"{text} {Path(source).name}".lower()
     for keys, name in (
         (("기타음", "other", "synth", "신스"), "Synth"),
         (("guitar", "기타"), "Guitar"),
@@ -49,10 +54,11 @@ def _infer_part_name(win, source: str) -> str:
         (("piano", "피아노"), "Piano"),
         (("drum", "드럼"), "Drums"),
         (("vocal", "보컬", "음성"), "Vocal"),
+        (("음악", "music", "inst", "mr"), "Music"),
     ):
         if any(k in low for k in keys):
             return name
-    return text[:18] if text else "Score"
+    return "Score"
 
 
 def save_musicxml(win) -> None:
